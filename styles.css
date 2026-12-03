@@ -2142,6 +2142,14 @@ body.is-dash-locked #renameCurrentDashBtn {
   }
 }
 
+/* モバイル専用要素（PCでは非表示） */
+.mobile-topbar,
+.drawer-backdrop,
+.drawer-close-btn,
+.widget-mobile-move {
+  display: none;
+}
+
 /* レスポンシブ */
 @media (max-width: 960px) {
   .widget-canvas {
@@ -2153,36 +2161,376 @@ body.is-dash-locked #renameCurrentDashBtn {
 }
 
 @media (max-width: 860px) {
+  body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body.is-drawer-open {
+    overflow: hidden;
+  }
+
+  /* モバイル固定トップバー */
+  .mobile-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+    background: rgba(12, 9, 30, 0.88);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .mobile-menu-btn {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+  }
+
+  .mobile-brand-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    flex: 1;
+    line-height: 1.2;
+  }
+
+  .mobile-brand-mini {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--text-secondary);
+  }
+
+  .mobile-dash-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(6, 4, 18, 0.72);
+    backdrop-filter: blur(4px);
+  }
+
+  .drawer-backdrop[hidden] {
+    display: none;
+  }
+
+  .drawer-close-btn {
+    display: grid;
+    margin-left: auto;
+    width: 32px;
+    height: 32px;
+    font-size: 0.85rem;
+  }
+
   .app-shell {
     grid-template-columns: 1fr;
-    padding: 14px;
+    padding: 14px 12px 24px;
+    gap: 16px;
+    min-height: auto;
   }
+
+  /* サイドバーを左スライドドロワー化 */
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 55;
+    width: min(82vw, 300px);
+    border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    transform: translateX(-108%);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body.is-drawer-open .sidebar {
+    transform: translateX(0);
+  }
+
+  /* タッチ端末ではホバー依存ボタンを常時表示 */
+  .nav-dash-actions {
+    opacity: 0.88;
+  }
+
+  .nav-mini-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 0.8rem;
+  }
+
+  .nav-dash-row .nav-item {
+    padding: 12px 68px 12px 14px;
+  }
+
+  /* メインヘッダー最適化 */
+  .topbar {
+    gap: 12px;
+  }
+
+  .eyebrow {
+    font-size: 0.68rem;
+  }
+
+  .hero-copy h1 {
+    font-size: 1.38rem;
+  }
+
+  .subtitle {
+    font-size: 0.8rem;
+  }
+
+  .topbar-controls {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .date-pill {
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    min-height: 38px;
+  }
+
+  .profile-chip {
+    display: none;
+  }
+
+  /* キャンバス＆カード余白最適化 */
   .widget-canvas {
     grid-template-columns: 1fr;
+    gap: 14px;
   }
+
   .widget-item {
     grid-column: 1 / -1;
   }
+
+  .glass-card {
+    padding: 16px 14px;
+    border-radius: var(--radius-lg);
+  }
+
+  /* スマホ編集モード：幅調整より上下移動を優先 */
+  .widget-mobile-move {
+    display: grid;
+  }
+
+  .widget-desktop-only,
+  .widget-size-badge,
+  body.is-editing-layout .widget-resize-handle {
+    display: none;
+  }
+
+  .widget-mini-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 0.86rem;
+  }
+
+  /* KPIカード 2列表示 */
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kpi-card {
+    padding: 13px 12px 8px;
+  }
+
+  .kpi-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .kpi-value {
+    font-size: 1.2rem;
+  }
+
+  .kpi-delta {
+    font-size: 0.7rem;
+  }
+
+  /* 折れ線・ドーナツ・インサイト */
+  .metric-big {
+    font-size: 1.45rem;
+  }
+
+  .donut-layout {
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .legend-list {
+    width: 100%;
+  }
+
+  .insight-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .insight-banner .cta-white {
+    width: 100%;
+  }
+
+  /* クイックリンク集：2列タップ最適化 */
+  .quick-links-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .quick-link-row a {
+    padding: 10px 28px 10px 10px;
+    font-size: 0.82rem;
+  }
+
+  .quick-link-del {
+    opacity: 0.72;
+    width: 24px;
+    height: 24px;
+  }
+
   .quick-link-form {
     grid-template-columns: 1fr;
   }
-  .sidebar {
-    gap: 14px;
+
+  /* 動画ライブラリ最適化 */
+  .video-toolbar {
+    width: 100%;
   }
-  .nav-list {
-    flex-direction: row;
-    flex-wrap: wrap;
+
+  .video-search-input {
+    width: 100%;
+    flex: 1 1 100%;
   }
-  .nav-item {
-    width: auto;
-    flex: 1 1 auto;
-    justify-content: center;
+
+  .video-add-form {
+    grid-template-columns: 1fr;
   }
-  .pro-tip-card {
-    display: none;
+
+  .video-form-btns {
+    width: 100%;
   }
-  .insight-banner {
+
+  .video-form-btns .cta-white {
+    flex: 1;
+    padding: 11px 16px;
+  }
+
+  .video-cat-row {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
+  }
+
+  .video-cat-add-form {
+    width: 100%;
+  }
+
+  .video-cat-input {
+    flex: 1;
+    width: auto;
+  }
+
+  .video-tile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .video-fav-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 1.05rem;
+  }
+
+  .star-btn {
+    font-size: 1.15rem;
+    padding: 2px 3px;
+  }
+
+  /* モーダルをスマホ画面下部にフィット */
+  .modal-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .modal-card {
+    max-width: 100%;
+    max-height: 88vh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .pin-setup-grid,
+  .video-bulk-options {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-gsc-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-gsc-actions .action-btn,
+  .settings-gsc-actions .action-btn-sub {
+    width: 100%;
+  }
+
+  /* iOS Safari 入力フォーカス時の自動ズーム防止 */
+  .text-input,
+  .quick-memo-area,
+  select {
+    font-size: 16px;
+  }
+
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    text-align: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .video-tile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-top {
+    gap: 8px;
+  }
+
+  .kpi-value {
+    font-size: 1.12rem;
+  }
+
+  .widget-lib-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .widget-lib-btn {
+    width: 100%;
+    padding: 10px;
   }
 }

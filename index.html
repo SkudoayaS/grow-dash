@@ -2,7 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#080616" />
   <title>GROW DASH - パーソナルダッシュボード</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,9 +13,24 @@
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
 
+  <!-- モバイル専用トップバー（PCでは非表示） -->
+  <header class="mobile-topbar" id="mobileTopbar">
+    <button type="button" class="icon-btn mobile-menu-btn" id="openDrawerBtn" aria-label="メニューを開く">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="20" height="20"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <div class="mobile-brand-center">
+      <span class="mobile-brand-mini">GROW <span class="brand-accent">DASH</span></span>
+      <span class="mobile-dash-title" id="mobileDashTitle">メインダッシュボード</span>
+    </div>
+    <button type="button" class="icon-btn mobile-menu-btn" id="mobileSettingsBtn" aria-label="設定を開く">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </header>
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+
   <div class="app-shell">
-    <!-- 左サイドバー -->
-    <aside class="sidebar">
+    <!-- 左サイドバー（スマホ時はスライドドロワー） -->
+    <aside class="sidebar" id="appSidebar">
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
@@ -28,6 +44,7 @@
           </svg>
         </div>
         <span class="brand-text">GROW <span class="brand-accent">DASH</span></span>
+        <button type="button" class="icon-btn drawer-close-btn" id="closeDrawerBtn" aria-label="メニューを閉じる">✕</button>
       </div>
 
       <div class="nav-section-head">

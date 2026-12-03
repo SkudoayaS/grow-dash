@@ -241,8 +241,10 @@ const WidgetManager = (() => {
   function renderDashboardNav() {
     const nav = document.getElementById("dashboardNavList");
     const heading = document.getElementById("dashboardHeading");
+    const mobileTitle = document.getElementById("mobileDashTitle");
     const active = getActiveDashboard();
     if (heading && active) heading.textContent = active.name;
+    if (mobileTitle && active) mobileTitle.textContent = active.name;
     if (active) document.title = `${active.name} - GROW DASH`;
     if (!nav) return;
 
@@ -389,10 +391,12 @@ const WidgetManager = (() => {
       <span class="widget-drag-handle" data-edit-title title="ドラッグして位置を移動">⠿ ${def.title}</span>
       <div class="widget-edit-actions">
         <span class="widget-size-badge" data-size-badge></span>
+        <button type="button" class="widget-mini-btn widget-mobile-move" data-action="move-up" title="上へ移動">↑</button>
+        <button type="button" class="widget-mini-btn widget-mobile-move" data-action="move-down" title="下へ移動">↓</button>
         <button type="button" class="widget-mini-btn" data-action="rename" title="ウィジェット名を変更">✎</button>
         <button type="button" class="widget-mini-btn" data-action="toggle-title" data-title-toggle title="ウィジェット名の表示/非表示を切替">👁</button>
-        <button type="button" class="widget-mini-btn" data-action="shrink" title="幅を狭く">−</button>
-        <button type="button" class="widget-mini-btn" data-action="grow" title="幅を広く">＋</button>
+        <button type="button" class="widget-mini-btn widget-desktop-only" data-action="shrink" title="幅を狭く">−</button>
+        <button type="button" class="widget-mini-btn widget-desktop-only" data-action="grow" title="幅を広く">＋</button>
         <button type="button" class="widget-mini-btn is-danger" data-action="remove" title="非表示にする（後で復元可能）">✕</button>
       </div>
     `;
@@ -410,6 +414,8 @@ const WidgetManager = (() => {
       if (action === "remove") hideWidget(def.id);
       if (action === "shrink") stepColSpan(def.id, -1);
       if (action === "grow") stepColSpan(def.id, 1);
+      if (action === "move-up") moveWidgetByOffset(def.id, -1);
+      if (action === "move-down") moveWidgetByOffset(def.id, 1);
       if (action === "rename") renameWidget(def.id);
       if (action === "toggle-title") toggleWidgetTitle(def.id);
     });
@@ -515,6 +521,14 @@ const WidgetManager = (() => {
       el.classList.remove("is-drag-over");
       reorderWidgets(draggingId, id);
     });
+  }
+
+  function moveWidgetByOffset(id, dir) {
+    const visibleIds = layout.filter((w) => w.visible).map((w) => w.id);
+    const curVisIdx = visibleIds.indexOf(id);
+    const nextVisIdx = curVisIdx + dir;
+    if (curVisIdx < 0 || nextVisIdx < 0 || nextVisIdx >= visibleIds.length) return;
+    reorderWidgets(id, visibleIds[nextVisIdx]);
   }
 
   function reorderWidgets(fromId, toId) {
@@ -894,7 +908,29 @@ const WidgetManager = (() => {
     initMemoWidget();
     initQuickLinksWidget();
 
-    document.getElementById("addDashboardBtn")?.addEventListener("click", () => openDashboardModal("create"));
+    const openMobileDrawer = () => {
+      document.body.classList.add("is-drawer-open");
+      const bd = document.getElementById("drawerBackdrop");
+      if (bd) bd.hidden = false;
+    };
+    const closeMobileDrawer = () => {
+      document.body.classList.remove("is-drawer-open");
+      const bd = document.getElementById("drawerBackdrop");
+      if (bd) bd.hidden = true;
+    };
+
+    document.getElementById("openDrawerBtn")?.addEventListener("click", openMobileDrawer);
+    document.getElementById("closeDrawerBtn")?.addEventListener("click", closeMobileDrawer);
+    document.getElementById("drawerBackdrop")?.addEventListener("click", closeMobileDrawer);
+    document.getElementById("mobileSettingsBtn")?.addEventListener("click", () => {
+      closeMobileDrawer();
+      openSettingsModal();
+    });
+
+    document.getElementById("addDashboardBtn")?.addEventListener("click", () => {
+      closeMobileDrawer();
+      openDashboardModal("create");
+    });
     document.getElementById("renameCurrentDashBtn")?.addEventListener("click", () => {
       const active = getActiveDashboard();
       if (active) openDashboardModal("rename", active.id);
@@ -932,7 +968,10 @@ const WidgetManager = (() => {
         return;
       }
       const selBtn = e.target.closest("[data-select-dash]");
-      if (selBtn) switchDashboard(selBtn.dataset.selectDash);
+      if (selBtn) {
+        switchDashboard(selBtn.dataset.selectDash);
+        closeMobileDrawer();
+      }
     });
     navList?.addEventListener("dblclick", (e) => {
       const selBtn = e.target.closest("[data-select-dash]");
@@ -979,7 +1018,10 @@ const WidgetManager = (() => {
       });
     });
 
-    document.getElementById("openSettingsBtn")?.addEventListener("click", openSettingsModal);
+    document.getElementById("openSettingsBtn")?.addEventListener("click", () => {
+      closeMobileDrawer();
+      openSettingsModal();
+    });
     document.getElementById("closeSettingsModalBtn")?.addEventListener("click", closeSettingsModal);
     document.getElementById("apiSettingsBtn")?.addEventListener("click", closeSettingsModal);
     document.getElementById("googleConnectBtn")?.addEventListener("click", closeSettingsModal);

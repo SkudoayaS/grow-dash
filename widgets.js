@@ -491,6 +491,9 @@ const WidgetManager = (() => {
       }
     });
 
+    const hasGsc = layout.some((item) => item.visible && item.id.startsWith("gsc-"));
+    document.body.classList.toggle("has-gsc-widgets", hasGsc);
+
     const emptyNotice = document.getElementById("emptyCanvasNotice");
     if (emptyNotice) emptyNotice.hidden = visibleCount > 0;
     renderLibraryModal();

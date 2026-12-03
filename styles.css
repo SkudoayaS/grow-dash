@@ -1475,6 +1475,15 @@ body.is-editing-layout .widget-resize-handle {
   height: 15px;
 }
 
+body:not(.has-gsc-widgets) #dataSourceSubtitle,
+body:not(.has-gsc-widgets) #sourceBadge,
+body:not(.has-gsc-widgets) #siteSelectWrap,
+body:not(.has-gsc-widgets) #dateRangeBtn,
+body:not(.has-gsc-widgets) #refreshApiBtn,
+body:not(.has-gsc-widgets) #resetDataBtn {
+  display: none;
+}
+
 /* レスポンシブ */
 @media (max-width: 960px) {
   .widget-canvas {

@@ -38,6 +38,9 @@ function doGet(e) {
     if (params.action === "sync_get") {
       return jsonResponse_(loadCloudSync_());
     }
+    if (params.action === "sync_put") {
+      return jsonResponse_(saveCloudSyncChunk_(params));
+    }
 
     const sites = fetchSites_();
     if (!sites.length) {
@@ -257,6 +260,29 @@ function saveCloudSync_(payload) {
   }
 
   return { ok: true, mode: "sync", updatedAt: updatedAt, size: jsonStr.length };
+}
+
+function saveCloudSyncChunk_(params) {
+  const props = PropertiesService.getScriptProperties();
+  const idx = Number(params.i);
+  const total = Number(params.n);
+  const part = String(params.d || "");
+  if (isNaN(idx) || isNaN(total) || idx < 0 || total < 1 || idx >= total) {
+    return { error: "チャンクパラメータが不正です" };
+  }
+
+  props.setProperty("GROW_SYNC_TMP_" + idx, part);
+  if (idx < total - 1) {
+    return { ok: true, mode: "sync", chunk: idx, total: total };
+  }
+
+  let buf = "";
+  for (let k = 0; k < total; k++) {
+    buf += props.getProperty("GROW_SYNC_TMP_" + k) || "";
+    props.deleteProperty("GROW_SYNC_TMP_" + k);
+  }
+  const payload = JSON.parse(buf);
+  return saveCloudSync_(payload);
 }
 
 function loadCloudSync_() {

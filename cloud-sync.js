@@ -83,6 +83,50 @@ const CloudSync = (() => {
     }
   }
 
+  async function pushViaGetChunks(cfg, payload) {
+    const raw = JSON.stringify(payload);
+    // 日本語エンコード後でもGASのGET URL上限を超えないよう安全に分割（1チャンク最大3500文字エンコード長）
+    const chunks = [];
+    let cur = "";
+    let curEncLen = 0;
+    for (const ch of raw) {
+      const encLen = encodeURIComponent(ch).length;
+      if (cur && curEncLen + encLen > 3500) {
+        chunks.push(cur);
+        cur = ch;
+        curEncLen = encLen;
+      } else {
+        cur += ch;
+        curEncLen += encLen;
+      }
+    }
+    if (cur) chunks.push(cur);
+    if (!chunks.length) chunks.push("{}");
+
+    const total = chunks.length;
+    let lastJson = null;
+
+    for (let i = 0; i < total; i++) {
+      const part = chunks[i];
+      const url = new URL(cfg.gasUrl.trim());
+      url.searchParams.set("action", "sync_put");
+      url.searchParams.set("i", String(i));
+      url.searchParams.set("n", String(total));
+      url.searchParams.set("d", part);
+      url.searchParams.set("_t", String(Date.now()));
+      if (cfg.apiToken.trim()) url.searchParams.set("token", cfg.apiToken.trim());
+
+      const res = await fetch(url.toString(), { method: "GET", redirect: "follow", cache: "no-store" });
+      if (!res.ok) throw new Error(`クラウド保存エラー (${res.status})`);
+      lastJson = await res.json();
+      if (lastJson.error) throw new Error(lastJson.error);
+      if (lastJson.mode !== "sync") {
+        throw new Error("GASが旧バージョンです。Code.gsを更新して「新バージョン」で再デプロイしてください");
+      }
+    }
+    return lastJson;
+  }
+
   async function pushToCloud(silent = true) {
     if (typeof GscApi === "undefined" || !GscApi.isConfigured()) {
       if (!silent) notify("先に「GAS設定」でウェブアプリURLを設定してください");
@@ -100,19 +144,27 @@ const CloudSync = (() => {
     }
     try {
       const cfg = GscApi.loadConfig();
-      const res = await fetch(cfg.gasUrl.trim(), {
-        method: "POST",
-        redirect: "follow",
-        cache: "no-store",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          action: "sync_save",
-          token: cfg.apiToken.trim(),
-          payload: collectLocalPayload(),
-        }),
-      });
-      if (!res.ok) throw new Error(`クラウド保存エラー (${res.status})`);
-      const json = await res.json();
+      const payload = collectLocalPayload();
+      let json = null;
+
+      try {
+        const res = await fetch(cfg.gasUrl.trim(), {
+          method: "POST",
+          redirect: "follow",
+          cache: "no-store",
+          body: JSON.stringify({
+            action: "sync_save",
+            token: cfg.apiToken.trim(),
+            payload,
+          }),
+        });
+        if (!res.ok) throw new Error(`POST ${res.status}`);
+        json = await res.json();
+      } catch {
+        // POST が CORS / リダイレクトで失敗した場合は GET 分割保存に自動フォールバック
+        json = await pushViaGetChunks(cfg, payload);
+      }
+
       if (json.error) throw new Error(json.error);
       if (json.mode !== "sync") {
         throw new Error("GASが旧バージョンです。Code.gsを更新して「新バージョン」で再デプロイしてください");

@@ -186,6 +186,10 @@ function fetchOgp_(targetUrl) {
     const jm = html.match(/"thumbnailUrl"\s*:\s*(?:\[\s*)?"(https?:[^"]+)"/i);
     if (jm && jm[1]) thumb = jm[1].replace(/\\\//g, "/");
   }
+  if (!thumb) {
+    const pm = html.match(/<video[^>]+poster=["']([^"']+)["']/i) || html.match(/itemprop=["']thumbnailUrl["'][^>]+content=["']([^"']+)["']/i);
+    if (pm && pm[1]) thumb = decodeEntities_(pm[1].trim());
+  }
   if (thumb && thumb.indexOf("//") === 0) {
     thumb = "https:" + thumb;
   } else if (thumb && thumb.indexOf("/") === 0) {
@@ -193,7 +197,7 @@ function fetchOgp_(targetUrl) {
     if (originMatch) thumb = originMatch[1] + thumb;
   }
 
-  return { ok: true, title: title, thumb: thumb };
+  return { ok: true, mode: "ogp", title: title, thumb: thumb };
 }
 
 function decodeEntities_(str) {

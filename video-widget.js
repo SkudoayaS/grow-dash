@@ -18,6 +18,8 @@ const VideoWidget = (() => {
   let sortBy = "newest";
   let searchQuery = "";
   let editingId = null;
+  let microlinkRateLimited = false;
+  let gasOgpWarned = false;
 
   function loadVideos() {
     try {
@@ -197,7 +199,7 @@ const VideoWidget = (() => {
       // 次へフォールバック
     }
 
-    // 2. GAS 経由 OGP 抽出（GAS設定済みなら一般サイトも高確率で取得可能）
+    // 2. GAS 経由 OGP 抽出（1日20,000回まで無料・実質無制限）
     if ((!thumb || !title) && typeof GscApi !== "undefined" && GscApi.isConfigured()) {
       try {
         const cfg = GscApi.loadConfig();
@@ -209,9 +211,12 @@ const VideoWidget = (() => {
         const res = await fetch(gasEndpoint.toString());
         if (res.ok) {
           const data = await res.json();
-          if (data && !data.error) {
+          if (data && data.mode === "ogp" && !data.error) {
             if (!title && data.title) title = String(data.title);
             if (!thumb && data.thumb) thumb = String(data.thumb);
+          } else if (data && !data.mode && !gasOgpWarned) {
+            gasOgpWarned = true;
+            notify("GASが旧バージョンのためOGP抽出が無効です。Code.gsを新バージョンで再デプロイしてください");
           }
         }
       } catch {
@@ -219,11 +224,14 @@ const VideoWidget = (() => {
       }
     }
 
-    // 3. Microlink 公開 OGP API フォールバック
-    if (!thumb || !title) {
+    // 3. Microlink 公開 OGP API フォールバック（429制限検知時はスキップ）
+    if ((!thumb || !title) && !microlinkRateLimited) {
       try {
         const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(info.url)}`);
-        if (res.ok) {
+        if (res.status === 429) {
+          microlinkRateLimited = true;
+          notify("Microlinkの回数制限に達しました。GASのCode.gs更新または「🔖 1クリック登録」をご利用ください");
+        } else if (res.ok) {
           const json = await res.json();
           const d = json?.data;
           if (d) {

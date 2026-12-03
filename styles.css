@@ -2286,6 +2286,48 @@ body.is-dash-locked #renameCurrentDashBtn {
   margin-left: auto;
 }
 
+.modal-card-player {
+  max-width: 860px;
+}
+
+.player-modal-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 12px;
+}
+
+.player-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.player-ext-link {
+  width: auto;
+  margin-top: 0;
+  padding: 6px 12px;
+  text-decoration: none;
+  font-size: 0.78rem;
+}
+
+.video-player-stage {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #000;
+}
+
+.video-player-stage iframe,
+.video-player-stage video {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
 .bookmarklet-box {
   padding: 16px;
   border-radius: var(--radius-md);

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261204d" />
+  <link rel="stylesheet" href="./styles.css?v=20261204e" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -550,13 +550,27 @@
     </div>
   </div>
 
+  <!-- 動画プレイヤーモーダル -->
+  <div class="modal-backdrop" id="videoPlayerModal" hidden>
+    <div class="modal-card modal-card-player" role="dialog" aria-modal="true" aria-labelledby="videoPlayerTitle">
+      <div class="modal-head">
+        <h2 id="videoPlayerTitle" class="player-modal-title">動画再生</h2>
+        <div class="player-head-actions">
+          <a id="videoPlayerExternalLink" class="action-btn-sub player-ext-link" href="#" target="_blank" rel="noopener noreferrer">元サイト ↗</a>
+          <button class="icon-btn modal-close" id="closeVideoPlayerBtn" aria-label="閉じる">✕</button>
+        </div>
+      </div>
+      <div class="video-player-stage" id="videoPlayerStage"></div>
+    </div>
+  </div>
+
   <!-- フィードバック用トースト -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="./gsc-api.js?v=20261204b"></script>
   <script src="./app.js?v=20261204b"></script>
   <script src="./widgets.js?v=20261204b"></script>
-  <script src="./video-widget.js?v=20261204b"></script>
+  <script src="./video-widget.js?v=20261204e"></script>
   <script src="./cloud-sync.js?v=20261204b"></script>
 </body>
 </html>

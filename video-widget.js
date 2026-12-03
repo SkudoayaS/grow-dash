@@ -185,6 +185,55 @@ const VideoWidget = (() => {
     return { url: urlStr, provider, thumb, fallbackTitle };
   }
 
+  function getEmbedSource(rawUrl) {
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return null;
+    }
+    const host = parsed.hostname.replace(/^www\./i, "").toLowerCase();
+
+    // 直接動画ファイル
+    if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(parsed.pathname)) {
+      return { type: "video", src: rawUrl };
+    }
+
+    // YouTube
+    let ytId = "";
+    if (host === "youtu.be") {
+      ytId = parsed.pathname.split("/").filter(Boolean)[0] || "";
+    } else if (host.endsWith("youtube.com")) {
+      ytId =
+        parsed.searchParams.get("v") ||
+        (parsed.pathname.match(/^\/(?:shorts|embed|live|v)\/([a-zA-Z0-9_-]{11})/) || [])[1] ||
+        "";
+    }
+    if (ytId && /^[a-zA-Z0-9_-]{11}$/.test(ytId)) {
+      return { type: "iframe", src: `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0` };
+    }
+
+    // Vimeo
+    if (host.endsWith("vimeo.com")) {
+      const m = parsed.pathname.match(/\/(?:video\/)?(\d+)/);
+      if (m) return { type: "iframe", src: `https://player.vimeo.com/video/${m[1]}?autoplay=1` };
+    }
+
+    // Dailymotion
+    if (host === "dailymotion.com" || host === "dai.ly") {
+      const m = parsed.pathname.match(/\/(?:video\/)?([a-zA-Z0-9]+)/);
+      if (m) return { type: "iframe", src: `https://www.dailymotion.com/embed/video/${m[1]}?autoplay=1` };
+    }
+
+    // ニコニコ動画
+    if (host.endsWith("nicovideo.jp") || host === "nico.ms") {
+      const m = parsed.pathname.match(/\/(?:watch\/)?((?:sm|nm|so)\d+)/i);
+      if (m) return { type: "iframe", src: `https://embed.nicovideo.jp/watch/${m[1]}` };
+    }
+
+    return null;
+  }
+
   // oEmbed → GAS OGP抽出 → Microlink OGP抽出 の順にタイトル・サムネイルを自動取得
   async function fetchVideoMetadata(info) {
     let title = "";
@@ -1200,6 +1249,40 @@ const VideoWidget = (() => {
       notify(`「${target.title}」を「${getFolderName(target.folder)}」へ移動しました`);
     });
 
+    const openPlayerModal = (video, embed) => {
+      const modal = document.getElementById("videoPlayerModal");
+      const titleEl = document.getElementById("videoPlayerTitle");
+      const extLink = document.getElementById("videoPlayerExternalLink");
+      const stage = document.getElementById("videoPlayerStage");
+      if (!modal || !stage) return;
+
+      if (titleEl) titleEl.textContent = video.title || "動画再生";
+      if (extLink) extLink.href = video.url;
+      if (embed.type === "video") {
+        stage.innerHTML = `<video src="${escapeHtml(embed.src)}" controls autoplay playsinline></video>`;
+      } else {
+        stage.innerHTML = `<iframe src="${escapeHtml(embed.src)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
+      }
+      modal.hidden = false;
+    };
+
+    const closePlayerModal = () => {
+      const modal = document.getElementById("videoPlayerModal");
+      const stage = document.getElementById("videoPlayerStage");
+      if (stage) stage.innerHTML = "";
+      if (modal) modal.hidden = true;
+    };
+
+    document.getElementById("closeVideoPlayerBtn")?.addEventListener("click", closePlayerModal);
+    document.getElementById("videoPlayerModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "videoPlayerModal") closePlayerModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !document.getElementById("videoPlayerModal")?.hidden) {
+        closePlayerModal();
+      }
+    });
+
     grid?.addEventListener("click", (e) => {
       const playLink = e.target.closest("[data-play-video]");
       if (playLink) {
@@ -1208,6 +1291,12 @@ const VideoWidget = (() => {
           target.myPlays = (target.myPlays || 0) + 1;
           saveVideos();
           renderGrid();
+
+          const embed = getEmbedSource(target.url);
+          if (embed) {
+            e.preventDefault();
+            openPlayerModal(target, embed);
+          }
         }
         return;
       }

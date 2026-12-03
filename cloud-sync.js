@@ -83,14 +83,21 @@ const CloudSync = (() => {
     }
   }
 
-  async function fetchWithTimeout(url, options, timeoutMs = 15000) {
+  async function fetchJsonWithTimeout(url, options, timeoutMs = 15000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await fetch(url, { ...options, signal: controller.signal });
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      const text = await res.text();
+      if (!res.ok) throw new Error(`通信エラー (${res.status})`);
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw new Error("GASからJSON以外が返りました（デプロイ設定「アクセスできるユーザー：全員」とURLを確認してください）");
+      }
     } catch (err) {
       if (err && err.name === "AbortError") {
-        throw new Error("通信がタイムアウトしました。ネット接続またはGASのデプロイ状態を確認してください");
+        throw new Error("通信がタイムアウトしました。GASのURL・デプロイ状態を確認してください");
       }
       throw err;
     } finally {
@@ -107,9 +114,7 @@ const CloudSync = (() => {
     url.searchParams.set("_t", String(Date.now()));
     if (cfg.apiToken.trim()) url.searchParams.set("token", cfg.apiToken.trim());
 
-    const res = await fetchWithTimeout(url.toString(), { method: "GET", redirect: "follow", cache: "no-store" }, 15000);
-    if (!res.ok) throw new Error(`クラウド保存エラー (${res.status})`);
-    const json = await res.json();
+    const json = await fetchJsonWithTimeout(url.toString(), { method: "GET", redirect: "follow", cache: "no-store" }, 15000);
     if (json.error) throw new Error(json.error);
     if (json.mode !== "sync") {
       throw new Error("GASが旧バージョンです。Code.gsを更新して「新バージョン」で再デプロイしてください");
@@ -185,7 +190,7 @@ const CloudSync = (() => {
       let json = null;
 
       try {
-        const res = await fetchWithTimeout(
+        json = await fetchJsonWithTimeout(
           cfg.gasUrl.trim(),
           {
             method: "POST",
@@ -199,8 +204,6 @@ const CloudSync = (() => {
           },
           10000
         );
-        if (!res.ok) throw new Error(`POST ${res.status}`);
-        json = await res.json();
       } catch {
         // POST が失敗した場合は4並列 GET 分割保存に自動フォールバック
         json = await pushViaGetChunks(cfg, payload, (done, total) => {
@@ -249,9 +252,7 @@ const CloudSync = (() => {
       url.searchParams.set("_t", String(Date.now()));
       if (cfg.apiToken.trim()) url.searchParams.set("token", cfg.apiToken.trim());
 
-      const res = await fetchWithTimeout(url.toString(), { method: "GET", redirect: "follow", cache: "no-store" }, 15000);
-      if (!res.ok) throw new Error(`クラウド読込エラー (${res.status})`);
-      const json = await res.json();
+      const json = await fetchJsonWithTimeout(url.toString(), { method: "GET", redirect: "follow", cache: "no-store" }, 15000);
       if (json.error) throw new Error(json.error);
       if (json.mode !== "sync") {
         if (!silent) notify("GASが旧バージョンです。Code.gsを更新して新バージョンで再デプロイしてください");

@@ -645,6 +645,16 @@ const VideoWidget = (() => {
 
     function openBulkModal() {
       renderCategorySelect();
+      const folderSel = document.getElementById("videoBulkFolderSelect");
+      if (folderSel) {
+        const defaultFolder = activeFolder !== "all" ? activeFolder : "main";
+        folderSel.innerHTML = getAllFolders()
+          .map(
+            (f) =>
+              `<option value="${escapeHtml(f.id)}" ${f.id === defaultFolder ? "selected" : ""}>${f.icon || "📁"} ${escapeHtml(f.name)}</option>`
+          )
+          .join("");
+      }
       const input = document.getElementById("videoBulkInput");
       if (input) input.value = "";
       document.getElementById("videoBulkModal").hidden = false;
@@ -812,6 +822,7 @@ const VideoWidget = (() => {
     document.getElementById("videoBulkForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const rawText = document.getElementById("videoBulkInput").value;
+      const folder = document.getElementById("videoBulkFolderSelect")?.value || "main";
       const category = document.getElementById("videoBulkCategorySelect").value.trim();
       const rating = Math.min(5, Math.max(0, Number(document.getElementById("videoBulkRatingSelect").value) || 0));
       const skipDup = document.getElementById("videoBulkSkipDup").checked;
@@ -872,7 +883,7 @@ const VideoWidget = (() => {
                 id: `vid-${Date.now().toString(36)}-${i + idx}`,
                 url: info.url,
                 title: meta.title,
-                folder: activeFolder !== "all" && activeFolder !== "deleted" ? activeFolder : "main",
+                folder,
                 category,
                 views: 0,
                 rating,

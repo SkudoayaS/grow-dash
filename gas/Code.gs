@@ -1,0 +1,146 @@
+/**
+ * GROW DASH - Google Search Console 自動取得用 Google Apps Script
+ *
+ * 【セットアップ手順】
+ * 1. https://script.google.com/ で新しいプロジェクトを作成し、このコードを貼り付ける
+ * 2. プロジェクトの設定（⚙）→「appsscript.json マニフェスト ファイルをエディタで表示する」をON
+ * 3. appsscript.json に以下の oauthScopes を追加して保存：
+ *    "oauthScopes": [
+ *      "https://www.googleapis.com/auth/webmasters.readonly",
+ *      "https://www.googleapis.com/auth/script.external_request"
+ *    ]
+ * 4. 関数「authorizeOnce」を1回実行してGoogleアカウントの権限を許可
+ * 5. 「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」
+ *    - 実行するユーザー: 自分
+ *    - アクセスできるユーザー: 全員
+ * 6. 発行されたウェブアプリURLをダッシュボードの「設定 → GAS設定」に貼り付ける
+ */
+
+// 任意の簡易保護トークン（空文字ならトークンなしで動作。設定した場合はダッシュボード側にも同じ値を入力）
+const API_TOKEN = "";
+
+function authorizeOnce() {
+  const sites = fetchSites_();
+  Logger.log("接続成功！取得可能なサイト数: " + sites.length);
+  Logger.log(sites);
+}
+
+function doGet(e) {
+  try {
+    const params = (e && e.parameter) || {};
+    if (API_TOKEN && params.token !== API_TOKEN) {
+      return jsonResponse_({ error: "トークンが一致しません" });
+    }
+
+    const sites = fetchSites_();
+    if (!sites.length) {
+      return jsonResponse_({ error: "アクセス可能なSearch Consoleプロパティが見つかりませんでした" });
+    }
+
+    const siteUrl = params.siteUrl && sites.indexOf(params.siteUrl) >= 0 ? params.siteUrl : sites[0];
+    const days = Math.min(365, Math.max(7, Number(params.days) || 90));
+
+    const endDate = new Date();
+    endDate.setDate(endDate.getDate() - 2); // GSC確定遅延を考慮
+    const startDate = new Date(endDate);
+    startDate.setDate(endDate.getDate() - (days - 1));
+
+    const startStr = formatYMD_(startDate);
+    const endStr = formatYMD_(endDate);
+
+    const dailyRes = queryAnalytics_(siteUrl, { startDate: startStr, endDate: endStr, dimensions: ["date"], rowLimit: 500 });
+    const deviceRes = queryAnalytics_(siteUrl, { startDate: startStr, endDate: endStr, dimensions: ["device"], rowLimit: 10 });
+    const queryRes = queryAnalytics_(siteUrl, { startDate: startStr, endDate: endStr, dimensions: ["query"], rowLimit: 20 });
+
+    const daily = (dailyRes.rows || [])
+      .map((r) => ({
+        date: r.keys[0],
+        clicks: r.clicks || 0,
+        impressions: r.impressions || 0,
+        ctr: (r.ctr || 0) * 100,
+        position: r.position || 0,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    const devMap = {
+      MOBILE: { label: "モバイル", color: "#8B5CF6" },
+      DESKTOP: { label: "PC", color: "#FB7185" },
+      TABLET: { label: "タブレット", color: "#2DD4BF" },
+    };
+    const devices = (deviceRes.rows || [])
+      .map((r) => {
+        const key = String(r.keys[0] || "").toUpperCase();
+        const meta = devMap[key] || { label: r.keys[0], color: "#60A5FA" };
+        return { label: meta.label, clicks: r.clicks || 0, color: meta.color };
+      })
+      .sort((a, b) => b.clicks - a.clicks);
+
+    const queries = (queryRes.rows || [])
+      .map((r) => ({
+        query: r.keys[0],
+        clicks: r.clicks || 0,
+        impressions: r.impressions || 0,
+        ctr: (r.ctr || 0) * 100,
+        position: r.position || 0,
+      }))
+      .sort((a, b) => b.clicks - a.clicks);
+
+    return jsonResponse_({
+      ok: true,
+      isLive: true,
+      siteUrl: siteUrl,
+      sites: sites,
+      daily: daily,
+      devices: devices,
+      queries: queries,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    return jsonResponse_({ error: err && err.message ? err.message : String(err) });
+  }
+}
+
+function fetchSites_() {
+  const res = callGscApi_("https://www.googleapis.com/webmasters/v3/sites", "get");
+  return (res.siteEntry || [])
+    .filter((s) => s.permissionLevel !== "siteUnverifiedUser")
+    .map((s) => s.siteUrl)
+    .sort();
+}
+
+function queryAnalytics_(siteUrl, body) {
+  const url =
+    "https://www.googleapis.com/webmasters/v3/sites/" +
+    encodeURIComponent(siteUrl) +
+    "/searchAnalytics/query";
+  return callGscApi_(url, "post", body);
+}
+
+function callGscApi_(url, method, payload) {
+  const options = {
+    method: method,
+    headers: {
+      Authorization: "Bearer " + ScriptApp.getOAuthToken(),
+    },
+    muteHttpExceptions: true,
+  };
+  if (payload) {
+    options.contentType = "application/json";
+    options.payload = JSON.stringify(payload);
+  }
+  const resp = UrlFetchApp.fetch(url, options);
+  const code = resp.getResponseCode();
+  const text = resp.getContentText();
+  if (code < 200 || code >= 300) {
+    throw new Error("GSC API Error (" + code + "): " + text.slice(0, 200));
+  }
+  return JSON.parse(text);
+}
+
+function formatYMD_(d) {
+  return Utilities.formatDate(d, "Asia/Tokyo", "yyyy-MM-dd");
+}
+
+function jsonResponse_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

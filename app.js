@@ -121,13 +121,11 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 3200);
 }
 
-// --- Google API 連携フロー ---
+// --- GAS 連携フロー ---
 function openApiModal() {
   const cfg = GscApi.loadConfig();
-  document.getElementById("clientIdInput").value = cfg.clientId || "";
-  document.getElementById("protocolWarning").hidden = !GscApi.isFileProtocol();
-  document.getElementById("currentOriginText").textContent =
-    GscApi.isFileProtocol() ? "http://localhost:8000" : window.location.origin;
+  document.getElementById("gasUrlInput").value = cfg.gasUrl || "";
+  document.getElementById("gasTokenInput").value = cfg.apiToken || "";
   document.getElementById("apiModal").hidden = false;
 }
 
@@ -135,18 +133,29 @@ function closeApiModal() {
   document.getElementById("apiModal").hidden = true;
 }
 
-async function syncSiteData(siteUrl) {
-  showToast(`データ取得中: ${siteUrl}`);
+async function syncSiteData(siteUrl = "", silent = false) {
+  if (!silent) showToast(siteUrl ? `データ取得中: ${siteUrl}` : "GASから最新データを取得中...");
   const data = await GscApi.fetchDashboardData(siteUrl, 90);
+  if (data.sites?.length) {
+    availableSites = data.sites;
+  }
   if (!data.daily.length) {
-    showToast("指定サイトに直近90日間の検索データがありませんでした");
+    renderSiteSelector();
+    if (!silent) showToast("指定サイトに直近90日間の検索データがありませんでした");
     return;
   }
-  state = data;
-  GscApi.saveConfig({ siteUrl });
+  state = {
+    isLive: true,
+    siteUrl: data.siteUrl,
+    daily: data.daily,
+    devices: data.devices,
+    queries: data.queries,
+  };
+  GscApi.saveConfig({ siteUrl: data.siteUrl });
   saveState();
+  renderSiteSelector();
   renderAll();
-  showToast(`GSC実データを更新しました（${data.daily.length}日分）`);
+  if (!silent) showToast(`GSC実データを更新しました（${data.daily.length}日分）`);
 }
 
 function renderSiteSelector() {
@@ -162,28 +171,16 @@ function renderSiteSelector() {
     .join("");
 }
 
-async function connectGoogle(forceClientId) {
+async function connectGoogle() {
   const cfg = GscApi.loadConfig();
-  const clientId = (forceClientId ?? cfg.clientId ?? "").trim();
-  if (!clientId) {
+  if (!cfg.gasUrl.trim()) {
     openApiModal();
     return;
   }
-
   try {
-    await GscApi.requestAccessToken(clientId);
-    const sites = await GscApi.listSites();
-    if (!sites.length) {
-      showToast("アクセス可能なSearch Consoleプロパティが見つかりませんでした");
-      return;
-    }
-    availableSites = sites;
-    const targetSite = sites.includes(cfg.siteUrl) ? cfg.siteUrl : sites[0];
-    state.siteUrl = targetSite;
-    renderSiteSelector();
-    await syncSiteData(targetSite);
+    await syncSiteData(cfg.siteUrl || state.siteUrl || "");
   } catch (err) {
-    showToast(err.message || "Google連携に失敗しました");
+    showToast(err.message || "GASからのデータ取得に失敗しました");
   }
 }
 
@@ -533,15 +530,15 @@ function renderAll() {
   const badge = document.getElementById("sourceBadge");
   const connected = GscApi.isConnected();
 
-  badge.textContent = state.isLive ? "GSC API連携" : "サンプル";
+  badge.textContent = state.isLive ? "GSC 自動連携" : "サンプル";
   badge.classList.toggle("is-live", state.isLive);
   document.getElementById("resetDataBtn").hidden = !state.isLive;
   document.getElementById("refreshApiBtn").hidden = !connected;
-  document.getElementById("googleConnectLabel").textContent = connected ? "再同期する" : "Googleで接続";
-  document.getElementById("insightConnectBtn").textContent = connected ? "最新データ取得" : "Googleで接続";
+  document.getElementById("googleConnectLabel").textContent = connected ? "最新データを取得" : "GASで連携";
+  document.getElementById("insightConnectBtn").textContent = connected ? "最新データ取得" : "GAS設定を開く";
   document.getElementById("dataSourceSubtitle").textContent = state.isLive
-    ? `${state.siteUrl} の検索パフォーマンスを表示中（全${state.daily.length}日分）`
-    : "サンプルデータを表示中 — 左の「Googleで接続」からSearch Console APIと直接連携できます。";
+    ? `${state.siteUrl} の検索パフォーマンスを表示中（全${state.daily.length}日分・自動取得）`
+    : "サンプルデータを表示中 — 左下の「設定 → GAS設定」から自動取得を設定できます。";
 
   document.getElementById("dateRangeLabel").textContent =
     `${formatShortDate(current[0].date)} - ${formatShortDate(current[current.length - 1].date)}`;
@@ -578,17 +575,17 @@ function init() {
   });
 
   const handleConnect = () => {
-    if (GscApi.isConnected() && state.siteUrl) {
-      syncSiteData(state.siteUrl).catch((e) => showToast(e.message));
+    if (GscApi.isConfigured()) {
+      syncSiteData(GscApi.loadConfig().siteUrl || state.siteUrl || "").catch((e) => showToast(e.message));
     } else {
-      connectGoogle();
+      openApiModal();
     }
   };
 
   document.getElementById("googleConnectBtn").addEventListener("click", handleConnect);
   document.getElementById("insightConnectBtn").addEventListener("click", handleConnect);
   document.getElementById("refreshApiBtn").addEventListener("click", () => {
-    if (state.siteUrl) syncSiteData(state.siteUrl).catch((e) => showToast(e.message));
+    syncSiteData(GscApi.loadConfig().siteUrl || state.siteUrl || "").catch((e) => showToast(e.message));
   });
 
   document.getElementById("siteSelect").addEventListener("change", (e) => {
@@ -599,15 +596,24 @@ function init() {
   document.getElementById("closeModalBtn").addEventListener("click", closeApiModal);
   document.getElementById("cancelModalBtn").addEventListener("click", closeApiModal);
   document.getElementById("saveAndConnectBtn").addEventListener("click", () => {
-    const clientId = document.getElementById("clientIdInput").value.trim();
-    if (!clientId) {
-      showToast("クライアントIDを入力してください");
+    const gasUrl = document.getElementById("gasUrlInput").value.trim();
+    const apiToken = document.getElementById("gasTokenInput").value.trim();
+    if (!gasUrl || !/^https:\/\/script\.google\.com\//i.test(gasUrl)) {
+      showToast("正しい GAS ウェブアプリ URL（https://script.google.com/...）を入力してください");
       return;
     }
-    GscApi.saveConfig({ clientId });
+    GscApi.saveConfig({ gasUrl, apiToken });
     closeApiModal();
-    connectGoogle(clientId);
+    connectGoogle();
   });
+
+  // GAS設定済みなら起動時にバックグラウンドで自動最新取得
+  if (GscApi.isConfigured()) {
+    const cfg = GscApi.loadConfig();
+    syncSiteData(cfg.siteUrl || state.siteUrl || "", true).catch((err) => {
+      console.warn("GSC auto-sync failed:", err);
+    });
+  }
 
   document.getElementById("resetDataBtn").addEventListener("click", () => {
     GscApi.disconnect();

@@ -32,6 +32,10 @@ function doGet(e) {
       return jsonResponse_({ error: "トークンが一致しません" });
     }
 
+    if (params.action === "ogp") {
+      return jsonResponse_(fetchOgp_(params.url || ""));
+    }
+
     const sites = fetchSites_();
     if (!sites.length) {
       return jsonResponse_({ error: "アクセス可能なSearch Consoleプロパティが見つかりませんでした" });
@@ -139,6 +143,67 @@ function callGscApi_(url, method, payload) {
 
 function formatYMD_(d) {
   return Utilities.formatDate(d, "Asia/Tokyo", "yyyy-MM-dd");
+}
+
+function fetchOgp_(targetUrl) {
+  if (!/^https?:\/\//i.test(targetUrl)) {
+    return { error: "無効なURLです" };
+  }
+  const resp = UrlFetchApp.fetch(targetUrl, {
+    method: "get",
+    followRedirects: true,
+    muteHttpExceptions: true,
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+    },
+  });
+  const code = resp.getResponseCode();
+  if (code < 200 || code >= 400) {
+    return { error: "ページ取得失敗 (" + code + ")" };
+  }
+  const html = resp.getContentText().slice(0, 200000);
+
+  const pickMeta = (keys) => {
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const r1 = new RegExp('<meta[^>]+(?:property|name)=["\']' + k + '["\'][^>]+content=["\']([^"\']+)["\']', "i");
+      const r2 = new RegExp('<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']' + k + '["\']', "i");
+      const m = html.match(r1) || html.match(r2);
+      if (m && m[1]) return decodeEntities_(m[1].trim());
+    }
+    return "";
+  };
+
+  let title = pickMeta(["og:title", "twitter:title"]);
+  if (!title) {
+    const tm = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    if (tm && tm[1]) title = decodeEntities_(tm[1].trim());
+  }
+
+  let thumb = pickMeta(["og:image:secure_url", "og:image", "twitter:image", "twitter:image:src"]);
+  if (!thumb) {
+    const jm = html.match(/"thumbnailUrl"\s*:\s*(?:\[\s*)?"(https?:[^"]+)"/i);
+    if (jm && jm[1]) thumb = jm[1].replace(/\\\//g, "/");
+  }
+  if (thumb && thumb.indexOf("//") === 0) {
+    thumb = "https:" + thumb;
+  } else if (thumb && thumb.indexOf("/") === 0) {
+    const originMatch = targetUrl.match(/^(https?:\/\/[^\/]+)/i);
+    if (originMatch) thumb = originMatch[1] + thumb;
+  }
+
+  return { ok: true, title: title, thumb: thumb };
+}
+
+function decodeEntities_(str) {
+  return String(str)
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 }
 
 function jsonResponse_(obj) {

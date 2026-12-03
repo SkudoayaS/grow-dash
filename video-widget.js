@@ -131,11 +131,13 @@ const VideoWidget = (() => {
     return { url: urlStr, provider, thumb, fallbackTitle };
   }
 
+  // oEmbed → GAS OGP抽出 → Microlink OGP抽出 の順にタイトル・サムネイルを自動取得
   async function fetchVideoMetadata(info) {
     let title = "";
     let thumb = info.thumb;
     let provider = info.provider;
 
+    // 1. oEmbed (Vimeo / noembed)
     try {
       const endpoint =
         provider === "Vimeo"
@@ -152,7 +154,47 @@ const VideoWidget = (() => {
         }
       }
     } catch {
-      // フォールバック
+      // 次へフォールバック
+    }
+
+    // 2. GAS 経由 OGP 抽出（GAS設定済みなら一般サイトも高確率で取得可能）
+    if ((!thumb || !title) && typeof GscApi !== "undefined" && GscApi.isConfigured()) {
+      try {
+        const cfg = GscApi.loadConfig();
+        const gasEndpoint = new URL(cfg.gasUrl.trim());
+        gasEndpoint.searchParams.set("action", "ogp");
+        gasEndpoint.searchParams.set("url", info.url);
+        if (cfg.apiToken.trim()) gasEndpoint.searchParams.set("token", cfg.apiToken.trim());
+
+        const res = await fetch(gasEndpoint.toString());
+        if (res.ok) {
+          const data = await res.json();
+          if (data && !data.error) {
+            if (!title && data.title) title = String(data.title);
+            if (!thumb && data.thumb) thumb = String(data.thumb);
+          }
+        }
+      } catch {
+        // 次へフォールバック
+      }
+    }
+
+    // 3. Microlink 公開 OGP API フォールバック
+    if (!thumb || !title) {
+      try {
+        const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(info.url)}`);
+        if (res.ok) {
+          const json = await res.json();
+          const d = json?.data;
+          if (d) {
+            if (!title && d.title) title = String(d.title);
+            if (!thumb && d.image?.url) thumb = String(d.image.url);
+            if (!thumb && d.logo?.url) thumb = String(d.logo.url);
+          }
+        }
+      } catch {
+        // フォールバック終了
+      }
     }
 
     return { title: title || info.fallbackTitle, thumb, provider };
@@ -285,7 +327,7 @@ const VideoWidget = (() => {
               <a class="video-tile-thumb" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" title="動画を開く">
                 ${
                   hasThumb
-                    ? `<img src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.title)}" loading="lazy" onerror="this.remove();this.parentElement.classList.add('is-fallback')" />`
+                    ? `<img src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.classList.add('is-fallback')" />`
                     : ""
                 }
                 <span class="video-tile-fallback" aria-hidden="true">▶</span>
@@ -449,6 +491,53 @@ const VideoWidget = (() => {
     }
 
     document.getElementById("videoBulkOpenBtn")?.addEventListener("click", openBulkModal);
+    document.getElementById("videoRefreshThumbsBtn")?.addEventListener("click", async () => {
+      const targets = videos.filter((v) => !v.thumb || v.title === v.provider || /^https?:\/\//i.test(v.title));
+      if (!targets.length) {
+        notify("すべての動画にサムネイルが設定済みです");
+        return;
+      }
+      const btn = document.getElementById("videoRefreshThumbsBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = `取得中... (0/${targets.length})`;
+      }
+      let updated = 0;
+      let done = 0;
+      try {
+        for (let i = 0; i < targets.length; i += 3) {
+          const chunk = targets.slice(i, i + 3);
+          await Promise.all(
+            chunk.map(async (v) => {
+              const info = parseVideoUrl(v.url);
+              if (info) {
+                const meta = await fetchVideoMetadata(info);
+                let changed = false;
+                if (!v.thumb && meta.thumb) {
+                  v.thumb = meta.thumb;
+                  changed = true;
+                }
+                if ((!v.title || v.title === info.fallbackTitle) && meta.title && meta.title !== info.fallbackTitle) {
+                  v.title = meta.title;
+                  changed = true;
+                }
+                if (changed) updated++;
+              }
+              done++;
+              if (btn) btn.textContent = `取得中... (${done}/${targets.length})`;
+            })
+          );
+        }
+        saveVideos();
+        renderAll();
+        notify(updated ? `${updated}件のサムネイル/タイトルを取得しました` : "取得できるサムネイルが見つかりませんでした（GAS更新または手動URLをお試しください）");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "🔄 サムネ再取得";
+        }
+      }
+    });
     document.getElementById("closeVideoBulkBtn")?.addEventListener("click", closeBulkModal);
     document.getElementById("cancelVideoBulkBtn")?.addEventListener("click", closeBulkModal);
     document.getElementById("videoBulkModal")?.addEventListener("click", (e) => {

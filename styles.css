@@ -1144,6 +1144,20 @@ body.is-editing-layout .widget-edit-bar {
   color: #ffe4e6;
 }
 
+.widget-mini-btn.is-off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.widget-item.is-title-hidden .card-kicker,
+.widget-item.is-title-hidden .insight-kicker {
+  display: none;
+}
+
+.widget-item.is-title-hidden .card-header.compact:not(:has(button, input, .memo-status, .source-badge)) {
+  display: none;
+}
+
 body.is-editing-layout .widget-resize-handle {
   display: block;
   position: absolute;

@@ -150,6 +150,8 @@ const WidgetManager = (() => {
       visible: allHidden ? false : r.defaultVisible,
       colSpan: r.defaultColSpan,
       height: r.defaultHeight,
+      customTitle: "",
+      hideTitle: false,
     }));
   }
 
@@ -166,6 +168,8 @@ const WidgetManager = (() => {
         visible: Boolean(item.visible),
         colSpan: clamp(Number(item.colSpan) || def.defaultColSpan, def.minColSpan, 12),
         height: item.height ? Math.max(120, Number(item.height)) : null,
+        customTitle: typeof item.customTitle === "string" ? item.customTitle : "",
+        hideTitle: Boolean(item.hideTitle),
       });
     });
     REGISTRY.forEach((def) => {
@@ -175,6 +179,8 @@ const WidgetManager = (() => {
           visible: def.defaultVisible,
           colSpan: def.defaultColSpan,
           height: def.defaultHeight,
+          customTitle: "",
+          hideTitle: false,
         });
       }
     });
@@ -380,9 +386,11 @@ const WidgetManager = (() => {
     const bar = document.createElement("div");
     bar.className = "widget-edit-bar";
     bar.innerHTML = `
-      <span class="widget-drag-handle" title="ドラッグして位置を移動">⠿ ${def.title}</span>
+      <span class="widget-drag-handle" data-edit-title title="ドラッグして位置を移動">⠿ ${def.title}</span>
       <div class="widget-edit-actions">
         <span class="widget-size-badge" data-size-badge></span>
+        <button type="button" class="widget-mini-btn" data-action="rename" title="ウィジェット名を変更">✎</button>
+        <button type="button" class="widget-mini-btn" data-action="toggle-title" data-title-toggle title="ウィジェット名の表示/非表示を切替">👁</button>
         <button type="button" class="widget-mini-btn" data-action="shrink" title="幅を狭く">−</button>
         <button type="button" class="widget-mini-btn" data-action="grow" title="幅を広く">＋</button>
         <button type="button" class="widget-mini-btn is-danger" data-action="remove" title="非表示にする（後で復元可能）">✕</button>
@@ -402,6 +410,8 @@ const WidgetManager = (() => {
       if (action === "remove") hideWidget(def.id);
       if (action === "shrink") stepColSpan(def.id, -1);
       if (action === "grow") stepColSpan(def.id, 1);
+      if (action === "rename") renameWidget(def.id);
+      if (action === "toggle-title") toggleWidgetTitle(def.id);
     });
 
     setupResizeHandle(el, handle, def);
@@ -517,10 +527,52 @@ const WidgetManager = (() => {
     applyLayout();
   }
 
+  function renameWidget(id) {
+    const item = layout.find((w) => w.id === id);
+    const def = getDef(id);
+    if (!item || !def) return;
+    const current = item.customTitle || def.title;
+    const next = window.prompt("ウィジェット名を入力（空欄で初期名に戻す）", current);
+    if (next === null) return;
+    item.customTitle = next.trim();
+    saveLayout();
+    applyLayout();
+    notify(item.customTitle ? `ウィジェット名を「${item.customTitle}」に変更しました` : `「${def.title}」に戻しました`);
+  }
+
+  function toggleWidgetTitle(id) {
+    const item = layout.find((w) => w.id === id);
+    const def = getDef(id);
+    if (!item || !def) return;
+    item.hideTitle = !item.hideTitle;
+    saveLayout();
+    applyLayout();
+    notify(`「${item.customTitle || def.title}」の見出しを${item.hideTitle ? "非表示" : "表示"}にしました`);
+  }
+
   function applyItemStyle(el, item) {
+    const def = getDef(item.id);
     el.style.setProperty("--col-span", String(item.colSpan));
     el.style.minHeight = item.height ? `${item.height}px` : "";
     el.classList.toggle("has-custom-height", Boolean(item.height));
+    el.classList.toggle("is-title-hidden", Boolean(item.hideTitle));
+
+    const displayTitle = item.customTitle || (def ? def.title : "");
+    const editTitleEl = el.querySelector("[data-edit-title]");
+    if (editTitleEl) editTitleEl.textContent = `⠿ ${displayTitle}`;
+
+    const toggleBtn = el.querySelector("[data-title-toggle]");
+    if (toggleBtn) {
+      toggleBtn.classList.toggle("is-off", Boolean(item.hideTitle));
+      toggleBtn.title = item.hideTitle ? "ウィジェット名を表示する" : "ウィジェット名を非表示にする";
+    }
+
+    const kicker = el.querySelector(".card-kicker, .insight-kicker");
+    if (kicker) {
+      if (!kicker.dataset.defaultTitle) kicker.dataset.defaultTitle = kicker.textContent.trim();
+      kicker.textContent = item.customTitle || kicker.dataset.defaultTitle;
+    }
+
     const badge = el.querySelector("[data-size-badge]");
     if (badge) {
       badge.textContent = item.height ? `${item.colSpan}/12 · ${item.height}px` : `${item.colSpan}/12`;

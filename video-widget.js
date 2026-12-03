@@ -825,6 +825,12 @@ const VideoWidget = (() => {
             ? `ブラウザから ${msg.updated}件のサムネイル/タイトルを取得しました${msg.skipped ? `（未取得: ${msg.skipped}件）` : ""}`
             : "ブラウザから取得できるサムネイルが見つかりませんでした"
         );
+      } else if (msg.type === "GROWDASH_THUMB_ERROR") {
+        if (extBtn) {
+          extBtn.disabled = false;
+          extBtn.textContent = "🌐 ブラウザ自動取得";
+        }
+        notify(msg.message || "拡張機能との通信に失敗しました。ページをリロードしてください");
       }
     });
 

@@ -1,26 +1,32 @@
 // GROW DASH バックグラウンドタブからのサムネイル・タイトル自動取得
 let isRunning = false;
+let pendingQueue = [];
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!msg || msg.type !== "START_FETCH_THUMBS" || !Array.isArray(msg.items)) return;
   const sourceTabId = sender.tab?.id;
   if (!sourceTabId) return;
-  if (isRunning) return;
 
-  runBatch(sourceTabId, msg.items);
+  pendingQueue.push(...msg.items);
+  if (!isRunning) {
+    runBatch(sourceTabId);
+  }
 });
 
-async function runBatch(sourceTabId, items) {
+async function runBatch(sourceTabId) {
   isRunning = true;
   let updated = 0;
   let skipped = 0;
+  let done = 0;
 
   try {
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
+    while (pendingQueue.length > 0) {
+      const item = pendingQueue.shift();
+      const total = done + 1 + pendingQueue.length;
       const res = await fetchFromBackgroundTab(item.url);
       if (res.thumb || res.title || res.views > 0) updated++;
       else skipped++;
+      done++;
 
       await safeSend(sourceTabId, {
         type: "THUMB_ITEM_RESULT",
@@ -30,19 +36,27 @@ async function runBatch(sourceTabId, items) {
         thumb: res.thumb || "",
         views: res.views || 0,
         status: res.status || "ok",
-        done: i + 1,
-        total: items.length,
+        done,
+        total,
       });
     }
   } finally {
     isRunning = false;
+    pendingQueue = [];
     await safeSend(sourceTabId, {
       type: "THUMB_BATCH_DONE",
       updated,
       skipped,
-      total: items.length,
+      total: done,
     });
   }
+}
+
+function withTimeout(promise, ms, fallbackValue) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallbackValue), ms)),
+  ]);
 }
 
 async function safeSend(tabId, payload) {
@@ -85,13 +99,15 @@ function waitForTabComplete(tabId, timeoutMs = 12000) {
 async function fetchFromBackgroundTab(url) {
   let tab = null;
   try {
-    tab = await chrome.tabs.create({ url, active: false });
-    const loaded = await waitForTabComplete(tab.id, 12000);
-    if (!loaded) return { title: "", thumb: "", status: "closed" };
+    tab = await withTimeout(chrome.tabs.create({ url, active: false }), 5000, null);
+    if (!tab?.id) return { title: "", thumb: "", views: 0, status: "create_timeout" };
+    const loaded = await waitForTabComplete(tab.id, 9000);
+    if (!loaded) return { title: "", thumb: "", views: 0, status: "closed" };
 
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: () => {
+    const results = await withTimeout(
+      chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => {
         const pick = (sel, attr = "content") => {
           const el = document.querySelector(sel);
           return el ? (el.getAttribute(attr) || "").trim() : "";
@@ -190,9 +206,12 @@ async function fetchFromBackgroundTab(url) {
 
         return { title: rawTitle, thumb, views, status: thumb || views ? "ok" : "not_found" };
       },
-    });
+      }),
+      5000,
+      null
+    );
 
-    return results?.[0]?.result || { title: "", thumb: "", status: "empty" };
+    return results?.[0]?.result || { title: "", thumb: "", views: 0, status: "empty" };
   } catch {
     return { title: "", thumb: "", status: "error" };
   } finally {

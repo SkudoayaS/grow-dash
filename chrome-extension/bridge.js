@@ -6,7 +6,17 @@ window.addEventListener("message", (event) => {
   const data = event.data;
   if (!data || data.type !== "GROWDASH_FETCH_THUMBS" || !Array.isArray(data.items)) return;
 
-  chrome.runtime.sendMessage({ type: "START_FETCH_THUMBS", items: data.items });
+  try {
+    chrome.runtime.sendMessage({ type: "START_FETCH_THUMBS", items: data.items });
+  } catch {
+    window.postMessage(
+      {
+        type: "GROWDASH_THUMB_ERROR",
+        message: "拡張機能が更新されました。ページを1回リロードしてから再実行してください。",
+      },
+      window.location.origin
+    );
+  }
 });
 
 chrome.runtime.onMessage.addListener((msg) => {

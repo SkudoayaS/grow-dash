@@ -953,8 +953,51 @@ const VideoWidget = (() => {
         return;
       }
 
-      if (bulkBtn) bulkBtn.disabled = true;
       const today = new Date().toISOString().slice(0, 10);
+
+      // Chrome 拡張機能が有効なら即登録してそのままバックグラウンドタブ自動取得へ
+      if (document.documentElement.dataset.growdashExt === "1") {
+        const created = validInfos.map((info, idx) => ({
+          id: `vid-${Date.now().toString(36)}-${idx}`,
+          url: info.url,
+          title: info.fallbackTitle,
+          folder,
+          categories: category ? [category] : [],
+          views: 0,
+          myPlays: 0,
+          rating,
+          favorite: false,
+          thumb: info.thumb || "",
+          provider: info.provider,
+          addedAt: today,
+        }));
+
+        videos = [...created.reverse(), ...videos];
+        saveVideos();
+        renderAll();
+        closeBulkModal();
+
+        const extBtn = document.getElementById("videoExtFetchBtn");
+        if (extBtn) {
+          extBtn.disabled = true;
+          extBtn.textContent = `🌐 取得中... (0/${created.length})`;
+        }
+        const extras = [];
+        if (dupCount) extras.push(`重複スキップ: ${dupCount}件`);
+        if (invalidCount) extras.push(`無効: ${invalidCount}件`);
+        notify(`${created.length}件を追加し、ブラウザ自動取得を開始しました${extras.length ? `（${extras.join(" / ")}）` : ""}`);
+
+        window.postMessage(
+          {
+            type: "GROWDASH_FETCH_THUMBS",
+            items: created.map((v) => ({ id: v.id, url: v.url })),
+          },
+          window.location.origin
+        );
+        return;
+      }
+
+      if (bulkBtn) bulkBtn.disabled = true;
       const created = [];
       let done = 0;
 

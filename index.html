@@ -274,6 +274,7 @@
                 <span class="source-badge" id="videoCountLabel">0件</span>
               </div>
               <div class="video-toolbar">
+                <button type="button" class="video-fav-filter-btn" id="videoBookmarkletBtn" title="閲覧中の動画ページから1クリック登録するツール">🔖 1クリック登録</button>
                 <button type="button" class="video-fav-filter-btn" id="videoBulkOpenBtn" title="複数URLをまとめて登録">＋ 一括追加</button>
                 <button type="button" class="video-fav-filter-btn" id="videoRefreshThumbsBtn" title="サムネイル未取得の動画を再取得">🔄 サムネ再取得</button>
                 <button type="button" class="video-fav-filter-btn" id="videoFavFilterBtn" title="お気に入りのみ表示">♡ お気に入り</button>
@@ -481,6 +482,27 @@
           <button type="submit" class="cta-white" id="videoBulkSubmitBtn">一括登録する</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- 1クリック登録（ブックマークレット）モーダル -->
+  <div class="modal-backdrop" id="videoBookmarkletModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="videoBookmarkletTitle">
+      <div class="modal-head">
+        <h2 id="videoBookmarkletTitle">1クリック動画登録（ブックマークレット）</h2>
+        <button class="icon-btn modal-close" id="closeBookmarkletBtn" aria-label="閉じる">✕</button>
+      </div>
+      <p class="field-help widget-modal-lead">
+        保護されている動画サイトでも、ブラウザで動画ページを開いた状態で下のブックマークを押すだけで<strong>URL・タイトル・サムネイル</strong>をそのまま自動登録できます。
+      </p>
+      <div class="bookmarklet-box">
+        <a id="videoBookmarkletLink" class="cta-white" href="#">📌 GROW DASHに動画追加</a>
+        <p class="field-help">↑ このボタンをブラウザのブックマークバーへドラッグ＆ドロップしてください（スマホの場合は下の「コードをコピー」からブックマークURLに貼り付け）。</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="action-btn-sub" id="copyBookmarkletBtn">コードをコピー</button>
+        <button type="button" class="cta-white" id="doneBookmarkletBtn">閉じる</button>
+      </div>
     </div>
   </div>
 

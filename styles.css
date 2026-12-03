@@ -2121,6 +2121,20 @@ body.is-dash-locked #renameCurrentDashBtn {
   margin-left: auto;
 }
 
+.bookmarklet-box {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed var(--border-glow);
+  text-align: center;
+}
+
+.bookmarklet-box a.cta-white {
+  display: inline-block;
+  text-decoration: none;
+  margin-bottom: 6px;
+}
+
 .video-bulk-textarea {
   min-height: 160px;
   font-size: 0.82rem;

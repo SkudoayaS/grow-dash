@@ -391,9 +391,54 @@ const VideoWidget = (() => {
     document.getElementById("videoTitleInput").focus();
   }
 
+  function buildBookmarkletCode() {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const fn = `(function(){var u=location.href,m=function(s){var e=document.querySelector(s);return e?e.getAttribute('content')||e.getAttribute('poster')||'':''},t=m('meta[property="og:title"]')||m('meta[name="twitter:title"]')||document.title||u,i=m('meta[property="og:image:secure_url"]')||m('meta[property="og:image"]')||m('meta[name="twitter:image"]')||m('video[poster]');if(i&&i.indexOf('//')===0)i='https:'+i;else if(i&&i.indexOf('/')===0)i=location.origin+i;window.open('${base}?addVideo='+encodeURIComponent(u)+'&title='+encodeURIComponent(t)+'&thumb='+encodeURIComponent(i),'_blank');})();`;
+    return `javascript:${fn}`;
+  }
+
+  function handleIncomingVideoParam() {
+    const params = new URLSearchParams(window.location.search);
+    const rawUrl = params.get("addVideo");
+    if (!rawUrl) return;
+    const info = parseVideoUrl(rawUrl);
+    if (!info) return;
+
+    const title = (params.get("title") || "").trim() || info.fallbackTitle;
+    const thumb = (params.get("thumb") || "").trim() || info.thumb;
+    const existing = videos.find((v) => v.url === info.url);
+
+    if (existing) {
+      if (thumb) existing.thumb = thumb;
+      if (title && title !== info.fallbackTitle) existing.title = title;
+      saveVideos();
+      notify(`登録済み動画「${existing.title}」のサムネイル・タイトルを更新しました`);
+    } else {
+      videos.unshift({
+        id: `vid-${Date.now().toString(36)}`,
+        url: info.url,
+        title,
+        category: "",
+        views: 0,
+        rating: 0,
+        favorite: false,
+        thumb,
+        provider: info.provider,
+        addedAt: new Date().toISOString().slice(0, 10),
+      });
+      saveVideos();
+      notify(`「${title}」を動画ライブラリに追加しました`);
+    }
+
+    // URLからクエリパラメータを消してスッキリさせる
+    const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
+    window.history.replaceState({}, "", cleanUrl);
+  }
+
   function init() {
     videos = loadVideos();
     categories = loadCategories();
+    handleIncomingVideoParam();
     renderAll();
 
     const form = document.getElementById("videoAddForm");
@@ -489,6 +534,31 @@ const VideoWidget = (() => {
     function closeBulkModal() {
       document.getElementById("videoBulkModal").hidden = true;
     }
+
+    const openBookmarkletModal = () => {
+      const code = buildBookmarkletCode();
+      const link = document.getElementById("videoBookmarkletLink");
+      if (link) link.href = code;
+      document.getElementById("videoBookmarkletModal").hidden = false;
+    };
+    const closeBookmarkletModal = () => {
+      document.getElementById("videoBookmarkletModal").hidden = true;
+    };
+
+    document.getElementById("videoBookmarkletBtn")?.addEventListener("click", openBookmarkletModal);
+    document.getElementById("closeBookmarkletBtn")?.addEventListener("click", closeBookmarkletModal);
+    document.getElementById("doneBookmarkletBtn")?.addEventListener("click", closeBookmarkletModal);
+    document.getElementById("videoBookmarkletModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "videoBookmarkletModal") closeBookmarkletModal();
+    });
+    document.getElementById("copyBookmarkletBtn")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(buildBookmarkletCode());
+        notify("ブックマークレットのコードをコピーしました");
+      } catch {
+        notify("コピーに失敗しました。ボタンを右クリックしてリンクをコピーしてください");
+      }
+    });
 
     document.getElementById("videoBulkOpenBtn")?.addEventListener("click", openBulkModal);
     document.getElementById("videoRefreshThumbsBtn")?.addEventListener("click", async () => {

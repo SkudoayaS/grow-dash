@@ -107,6 +107,16 @@
           <label class="select-wrap" id="siteSelectWrap" hidden>
             <select id="siteSelect" aria-label="Search Console プロパティ"></select>
           </label>
+          <button class="date-pill" id="openWidgetsBtn" title="ウィジェットを追加・復元">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
+            <span>ウィジェット</span>
+          </button>
+
+          <button class="date-pill" id="editLayoutBtn" title="ウィジェットの削除・移動・サイズ変更">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <span>レイアウト編集</span>
+          </button>
+
           <button class="date-pill" id="dateRangeBtn" title="期間を切り替え">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
             <span id="dateRangeLabel">直近28日間</span>
@@ -130,13 +140,15 @@
         </div>
       </header>
 
-      <!-- 上段 KPI カード 4枚 -->
-      <section class="kpi-grid" id="kpiGrid" aria-label="主要指標"></section>
+      <!-- ウィジェットキャンバス（12カラム可変グリッド） -->
+      <section class="widget-canvas" id="widgetCanvas" aria-label="ダッシュボードウィジェット">
+        <!-- KPIカードウィジェット -->
+        <div class="widget-item" data-widget-id="gsc-kpis">
+          <div class="kpi-grid" id="kpiGrid" aria-label="主要指標"></div>
+        </div>
 
-      <!-- 中段・下段グリッド -->
-      <section class="dashboard-grid">
-        <div class="left-column">
-          <!-- 折れ線エリアチャート -->
+        <!-- 折れ線エリアチャートウィジェット -->
+        <div class="widget-item" data-widget-id="gsc-chart">
           <article class="glass-card chart-card">
             <div class="card-header">
               <div>
@@ -165,8 +177,29 @@
               <div class="chart-tooltip" id="chartTooltip" hidden></div>
             </div>
           </article>
+        </div>
 
-          <!-- キーインサイト -->
+        <!-- ドーナツチャートウィジェット -->
+        <div class="widget-item" data-widget-id="gsc-devices">
+          <article class="glass-card donut-card">
+            <div class="card-header compact">
+              <p class="card-kicker">デバイス別クリック</p>
+            </div>
+            <div class="donut-layout">
+              <div class="donut-wrap">
+                <svg id="donutSvg" viewBox="0 0 180 180"></svg>
+                <div class="donut-center">
+                  <strong id="donutTotal">12.5K</strong>
+                  <span>総クリック</span>
+                </div>
+              </div>
+              <ul class="legend-list" id="trafficLegend"></ul>
+            </div>
+          </article>
+        </div>
+
+        <!-- キーインサイトウィジェット -->
+        <div class="widget-item" data-widget-id="gsc-insight">
           <article class="insight-banner">
             <div class="insight-left">
               <div class="trophy-icon" aria-hidden="true">
@@ -194,25 +227,8 @@
           </article>
         </div>
 
-        <div class="right-column">
-          <!-- ドーナツチャート -->
-          <article class="glass-card donut-card">
-            <div class="card-header compact">
-              <p class="card-kicker">デバイス別クリック</p>
-            </div>
-            <div class="donut-layout">
-              <div class="donut-wrap">
-                <svg id="donutSvg" viewBox="0 0 180 180"></svg>
-                <div class="donut-center">
-                  <strong id="donutTotal">12.5K</strong>
-                  <span>総クリック</span>
-                </div>
-              </div>
-              <ul class="legend-list" id="trafficLegend"></ul>
-            </div>
-          </article>
-
-          <!-- 上位クエリ -->
+        <!-- 上位クエリウィジェット -->
+        <div class="widget-item" data-widget-id="gsc-queries">
           <article class="glass-card videos-card">
             <div class="card-header compact">
               <p class="card-kicker">上位の検索クエリ</p>
@@ -222,6 +238,41 @@
           </article>
         </div>
       </section>
+
+      <!-- 全ウィジェット非表示時の案内 -->
+      <div class="empty-canvas-notice" id="emptyCanvasNotice" hidden>
+        <p>表示中のウィジェットがありません。</p>
+        <button class="cta-white" id="emptyOpenWidgetsBtn">ウィジェットを追加・復元する</button>
+      </div>
+
+      <!-- 非表示ウィジェット保管プール（DOM・イベント保持用） -->
+      <div id="widgetPool" hidden>
+        <!-- クイックメモウィジェット -->
+        <div class="widget-item" data-widget-id="memo-pad">
+          <article class="glass-card tool-widget-card">
+            <div class="card-header compact">
+              <p class="card-kicker">クイックメモ</p>
+              <span class="memo-status" id="quickMemoStatus">自動保存</span>
+            </div>
+            <textarea id="quickMemoInput" class="quick-memo-area" placeholder="SEO改善メモ、リライト候補、タスクなどを自由に記入（ブラウザに自動保存されます）"></textarea>
+          </article>
+        </div>
+
+        <!-- クイックリンク集ウィジェット -->
+        <div class="widget-item" data-widget-id="quick-links">
+          <article class="glass-card tool-widget-card">
+            <div class="card-header compact">
+              <p class="card-kicker">クイックリンク集</p>
+            </div>
+            <ul class="quick-links-list" id="quickLinksList"></ul>
+            <form class="quick-link-form" id="quickLinkForm">
+              <input type="text" id="quickLinkTitle" class="text-input" placeholder="名前" required />
+              <input type="text" id="quickLinkUrl" class="text-input" placeholder="https://..." required />
+              <button type="submit" class="cta-white quick-link-add">追加</button>
+            </form>
+          </article>
+        </div>
+      </div>
     </main>
   </div>
 
@@ -247,10 +298,28 @@
     </div>
   </div>
 
+  <!-- ウィジェット保管庫モーダル -->
+  <div class="modal-backdrop" id="widgetModal" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-labelledby="widgetModalTitle">
+      <div class="modal-head">
+        <h2 id="widgetModalTitle">ウィジェット管理（追加・復元）</h2>
+        <button class="icon-btn modal-close" id="closeWidgetModalBtn" aria-label="閉じる">✕</button>
+      </div>
+      <p class="field-help widget-modal-lead">
+        不要なウィジェットは非表示にしてもここに保存されます。いつでも復元でき、レイアウト編集からドラッグ移動やサイズ変更が可能です。
+      </p>
+      <ul class="widget-lib-list" id="widgetLibraryList"></ul>
+      <div class="modal-actions">
+        <button class="action-btn-sub" id="resetLayoutBtn">初期レイアウトに戻す</button>
+      </div>
+    </div>
+  </div>
+
   <!-- フィードバック用トースト -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="./gsc-api.js"></script>
   <script src="./app.js"></script>
+  <script src="./widgets.js"></script>
 </body>
 </html>

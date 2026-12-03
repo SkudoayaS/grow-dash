@@ -87,6 +87,7 @@ const WidgetManager = (() => {
   let layout = [];
   let isEditMode = false;
   let draggingId = null;
+  let draggingDashId = null;
   let dashModalMode = { type: "create", targetId: null };
 
   function getDef(id) {
@@ -193,8 +194,8 @@ const WidgetManager = (() => {
       .map((d) => {
         const isActive = d.id === store.activeId;
         return `
-          <div class="nav-dash-row ${isActive ? "is-active" : ""}" data-dash-id="${escapeAttr(d.id)}">
-            <button type="button" class="nav-item ${isActive ? "is-active" : ""}" data-select-dash="${escapeAttr(d.id)}" title="ダブルクリックで名前変更">
+          <div class="nav-dash-row ${isActive ? "is-active" : ""}" data-dash-id="${escapeAttr(d.id)}" draggable="true">
+            <button type="button" class="nav-item ${isActive ? "is-active" : ""}" data-select-dash="${escapeAttr(d.id)}" title="ドラッグで並び替え / ダブルクリックで名前変更">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
               <span class="nav-dash-name">${escapeHtml(d.name)}</span>
             </button>
@@ -269,6 +270,16 @@ const WidgetManager = (() => {
     saveLayout();
     renderDashboardNav();
     notify(`ダッシュボード名を「${name}」に変更しました`);
+  }
+
+  function reorderDashboards(fromId, toId) {
+    const fromIdx = store.dashboards.findIndex((d) => d.id === fromId);
+    const toIdx = store.dashboards.findIndex((d) => d.id === toId);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    const [moved] = store.dashboards.splice(fromIdx, 1);
+    store.dashboards.splice(toIdx, 0, moved);
+    saveLayout();
+    renderDashboardNav();
   }
 
   function deleteDashboard(id) {
@@ -712,6 +723,46 @@ const WidgetManager = (() => {
     navList?.addEventListener("dblclick", (e) => {
       const selBtn = e.target.closest("[data-select-dash]");
       if (selBtn) openDashboardModal("rename", selBtn.dataset.selectDash);
+    });
+    navList?.addEventListener("dragstart", (e) => {
+      const row = e.target.closest(".nav-dash-row[data-dash-id]");
+      if (!row || e.target.closest(".nav-mini-btn")) {
+        e.preventDefault();
+        return;
+      }
+      draggingDashId = row.dataset.dashId;
+      row.classList.add("is-dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", draggingDashId);
+    });
+    navList?.addEventListener("dragover", (e) => {
+      if (!draggingDashId) return;
+      const row = e.target.closest(".nav-dash-row[data-dash-id]");
+      if (!row || row.dataset.dashId === draggingDashId) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      navList.querySelectorAll(".nav-dash-row.is-drag-over").forEach((n) => {
+        if (n !== row) n.classList.remove("is-drag-over");
+      });
+      row.classList.add("is-drag-over");
+    });
+    navList?.addEventListener("dragleave", (e) => {
+      const row = e.target.closest(".nav-dash-row[data-dash-id]");
+      if (row && !row.contains(e.relatedTarget)) row.classList.remove("is-drag-over");
+    });
+    navList?.addEventListener("drop", (e) => {
+      if (!draggingDashId) return;
+      const row = e.target.closest(".nav-dash-row[data-dash-id]");
+      if (!row || row.dataset.dashId === draggingDashId) return;
+      e.preventDefault();
+      row.classList.remove("is-drag-over");
+      reorderDashboards(draggingDashId, row.dataset.dashId);
+    });
+    navList?.addEventListener("dragend", () => {
+      draggingDashId = null;
+      navList.querySelectorAll(".nav-dash-row.is-dragging, .nav-dash-row.is-drag-over").forEach((n) => {
+        n.classList.remove("is-dragging", "is-drag-over");
+      });
     });
 
     document.getElementById("editLayoutBtn")?.addEventListener("click", () => setEditMode(!isEditMode));

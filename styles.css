@@ -1376,6 +1376,15 @@ body.is-editing-layout .widget-resize-handle {
   position: relative;
   display: flex;
   align-items: center;
+  border-radius: var(--radius-md);
+}
+
+.nav-dash-row.is-dragging {
+  opacity: 0.45;
+}
+
+.nav-dash-row.is-drag-over {
+  box-shadow: 0 -2px 0 0 #38bdf8, 0 0 12px rgba(56, 189, 248, 0.25);
 }
 
 .nav-dash-row .nav-item {

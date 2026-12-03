@@ -246,6 +246,33 @@
             </form>
           </article>
         </div>
+
+        <!-- 動画管理（サムネイルタイル）ウィジェット -->
+        <div class="widget-item" data-widget-id="video-gallery">
+          <article class="glass-card video-gallery-card">
+            <div class="card-header compact">
+              <div class="video-head-left">
+                <p class="card-kicker">動画ライブラリ</p>
+                <span class="source-badge" id="videoCountLabel">0件</span>
+              </div>
+              <input type="search" id="videoSearchInput" class="text-input video-search-input" placeholder="タイトル・タグ・URLを検索..." />
+            </div>
+
+            <form class="video-add-form" id="videoAddForm">
+              <input type="url" id="videoUrlInput" class="text-input" placeholder="動画URLを貼り付け（YouTube / Vimeo / ニコニコ 等）" required />
+              <input type="text" id="videoTitleInput" class="text-input" placeholder="タイトル（空欄で自動取得）" />
+              <input type="text" id="videoTagInput" class="text-input" placeholder="タグ（例: 参考 / 競合）" />
+              <input type="url" id="videoThumbInput" class="text-input" placeholder="サムネイルURL（任意・空欄で自動抽出）" />
+              <div class="video-form-btns">
+                <button type="submit" class="cta-white" id="videoSubmitBtn">追加</button>
+                <button type="button" class="action-btn-sub" id="videoCancelEditBtn" hidden>取消</button>
+              </div>
+            </form>
+
+            <div class="video-tag-bar" id="videoTagBar" role="group" aria-label="タグ絞り込み"></div>
+            <div class="video-tile-grid" id="videoTileGrid"></div>
+          </article>
+        </div>
       </div>
     </main>
   </div>
@@ -376,5 +403,6 @@
   <script src="./gsc-api.js"></script>
   <script src="./app.js"></script>
   <script src="./widgets.js"></script>
+  <script src="./video-widget.js"></script>
 </body>
 </html>

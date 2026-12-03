@@ -77,6 +77,16 @@ const WidgetManager = (() => {
       defaultHeight: 240,
       defaultVisible: false,
     },
+    {
+      id: "video-gallery",
+      title: "動画管理（サムネイルタイル）",
+      desc: "動画URLからサムネイルとタイトルを自動抽出してタイル表示・タグ管理",
+      category: "動画管理",
+      defaultColSpan: 12,
+      minColSpan: 4,
+      defaultHeight: null,
+      defaultVisible: false,
+    },
   ];
 
   const DEFAULT_LINKS = [

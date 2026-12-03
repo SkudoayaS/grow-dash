@@ -1657,6 +1657,232 @@ body.is-dash-locked #renameCurrentDashBtn {
   margin-top: 0;
 }
 
+/* 動画管理（サムネイルタイル）ウィジェット */
+.video-gallery-card {
+  gap: 14px;
+}
+
+.video-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.video-search-input {
+  width: 240px;
+  max-width: 100%;
+  padding: 7px 12px;
+  font-size: 0.8rem;
+}
+
+.video-add-form {
+  display: grid;
+  grid-template-columns: 2fr 1.3fr 0.9fr 1.3fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.video-form-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.video-form-btns .cta-white {
+  padding: 9px 16px;
+  font-size: 0.82rem;
+}
+
+.video-form-btns .action-btn-sub {
+  width: auto;
+  margin-top: 0;
+  padding: 9px 12px;
+}
+
+.video-tag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.video-tag-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.video-tag-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--border-glow);
+}
+
+.video-tag-chip.is-active {
+  color: #fff;
+  background: linear-gradient(90deg, #7c3aed, #5b21b6);
+  border-color: rgba(196, 181, 253, 0.45);
+}
+
+.video-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.video-empty-state {
+  grid-column: 1 / -1;
+  padding: 36px 16px;
+  text-align: center;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.video-tile {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: rgba(12, 9, 30, 0.75);
+  border: 1px solid var(--border-subtle);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.video-tile:hover {
+  transform: translateY(-3px);
+  border-color: var(--border-glow);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.video-tile-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: linear-gradient(135deg, #312e81 0%, #581c87 55%, #0f172a 100%);
+  text-decoration: none;
+}
+
+.video-tile-thumb img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.video-tile:hover .video-tile-thumb img {
+  transform: scale(1.04);
+}
+
+.video-tile-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  color: rgba(233, 213, 255, 0.45);
+}
+
+.video-tile-play {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 6, 22, 0.35);
+  color: #fff;
+  font-size: 1.5rem;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.video-tile:hover .video-tile-play {
+  opacity: 1;
+}
+
+.video-tile-provider {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 3;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(8, 6, 22, 0.78);
+  color: #e9d5ff;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.video-tile-body {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.video-tile-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.video-tile-title {
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.video-tile-title:hover {
+  color: #c4b5fd;
+}
+
+.video-tile-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.video-tile-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.video-tile-date {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+@media (max-width: 1180px) {
+  .video-add-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .video-form-btns {
+    grid-column: 1 / -1;
+  }
+}
+
 /* レスポンシブ */
 @media (max-width: 960px) {
   .widget-canvas {

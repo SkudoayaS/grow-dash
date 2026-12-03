@@ -159,14 +159,22 @@ const VideoWidget = (() => {
   }
 
   function renderCategorySelect(selected = "") {
-    const sel = document.getElementById("videoCategorySelect");
-    if (!sel) return;
-    const currentVal = selected || sel.value || "";
-    sel.innerHTML =
+    const html =
       `<option value="">カテゴリー未設定</option>` +
-      categories
-        .map((c) => `<option value="${escapeHtml(c)}" ${c === currentVal ? "selected" : ""}>${escapeHtml(c)}</option>`)
-        .join("");
+      categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+
+    const sel = document.getElementById("videoCategorySelect");
+    if (sel) {
+      const currentVal = selected || sel.value || "";
+      sel.innerHTML = html;
+      sel.value = categories.includes(currentVal) ? currentVal : "";
+    }
+    const bulkSel = document.getElementById("videoBulkCategorySelect");
+    if (bulkSel) {
+      const curBulk = bulkSel.value || "";
+      bulkSel.innerHTML = html;
+      bulkSel.value = categories.includes(curBulk) ? curBulk : "";
+    }
   }
 
   function renderCategories() {
@@ -424,6 +432,118 @@ const VideoWidget = (() => {
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.textContent = editingId ? "更新" : "追加";
+        }
+      }
+    });
+
+    function openBulkModal() {
+      renderCategorySelect();
+      const input = document.getElementById("videoBulkInput");
+      if (input) input.value = "";
+      document.getElementById("videoBulkModal").hidden = false;
+      setTimeout(() => input?.focus(), 0);
+    }
+
+    function closeBulkModal() {
+      document.getElementById("videoBulkModal").hidden = true;
+    }
+
+    document.getElementById("videoBulkOpenBtn")?.addEventListener("click", openBulkModal);
+    document.getElementById("closeVideoBulkBtn")?.addEventListener("click", closeBulkModal);
+    document.getElementById("cancelVideoBulkBtn")?.addEventListener("click", closeBulkModal);
+    document.getElementById("videoBulkModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "videoBulkModal") closeBulkModal();
+    });
+
+    document.getElementById("videoBulkForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const rawText = document.getElementById("videoBulkInput").value;
+      const category = document.getElementById("videoBulkCategorySelect").value.trim();
+      const rating = Math.min(5, Math.max(0, Number(document.getElementById("videoBulkRatingSelect").value) || 0));
+      const skipDup = document.getElementById("videoBulkSkipDup").checked;
+      const bulkBtn = document.getElementById("videoBulkSubmitBtn");
+
+      // 改行・空白混在テキストからURL行を抽出
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const candidates = [];
+      lines.forEach((line) => {
+        const matches = line.match(/https?:\/\/[^\s"'<>]+/gi);
+        if (matches) candidates.push(...matches);
+        else candidates.push(line);
+      });
+
+      const existingUrls = new Set(videos.map((v) => v.url));
+      const batchUrls = new Set();
+      const validInfos = [];
+      let dupCount = 0;
+      let invalidCount = 0;
+
+      candidates.forEach((raw) => {
+        const info = parseVideoUrl(raw);
+        if (!info) {
+          invalidCount++;
+          return;
+        }
+        if (skipDup && (existingUrls.has(info.url) || batchUrls.has(info.url))) {
+          dupCount++;
+          return;
+        }
+        batchUrls.add(info.url);
+        validInfos.push(info);
+      });
+
+      if (!validInfos.length) {
+        notify(dupCount ? `すべて登録済みでした（重複: ${dupCount}件）` : "有効な動画URLが見つかりませんでした");
+        return;
+      }
+
+      if (bulkBtn) bulkBtn.disabled = true;
+      const today = new Date().toISOString().slice(0, 10);
+      const created = [];
+      let done = 0;
+
+      try {
+        // 4件ずつ並列でメタデータ取得
+        for (let i = 0; i < validInfos.length; i += 4) {
+          const chunk = validInfos.slice(i, i + 4);
+          const results = await Promise.all(
+            chunk.map(async (info, idx) => {
+              const meta = await fetchVideoMetadata(info);
+              done++;
+              if (bulkBtn) bulkBtn.textContent = `取得中... (${done}/${validInfos.length})`;
+              return {
+                id: `vid-${Date.now().toString(36)}-${i + idx}`,
+                url: info.url,
+                title: meta.title,
+                category,
+                views: 0,
+                rating,
+                favorite: false,
+                thumb: meta.thumb,
+                provider: meta.provider,
+                addedAt: today,
+              };
+            })
+          );
+          created.push(...results);
+        }
+
+        videos = [...created.reverse(), ...videos];
+        saveVideos();
+        renderAll();
+        closeBulkModal();
+
+        const extras = [];
+        if (dupCount) extras.push(`重複スキップ: ${dupCount}件`);
+        if (invalidCount) extras.push(`無効: ${invalidCount}件`);
+        notify(`${created.length}件の動画を一括追加しました${extras.length ? `（${extras.join(" / ")}）` : ""}`);
+      } finally {
+        if (bulkBtn) {
+          bulkBtn.disabled = false;
+          bulkBtn.textContent = "一括登録する";
         }
       }
     });

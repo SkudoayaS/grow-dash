@@ -2052,6 +2052,18 @@ body.is-dash-locked #renameCurrentDashBtn {
   margin-left: auto;
 }
 
+.video-bulk-textarea {
+  min-height: 160px;
+  font-size: 0.82rem;
+  margin-bottom: 12px;
+}
+
+.video-bulk-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 @media (max-width: 1180px) {
   .video-add-form {
     grid-template-columns: 1fr 1fr;

@@ -256,6 +256,7 @@
                 <span class="source-badge" id="videoCountLabel">0件</span>
               </div>
               <div class="video-toolbar">
+                <button type="button" class="video-fav-filter-btn" id="videoBulkOpenBtn" title="複数URLをまとめて登録">＋ 一括追加</button>
                 <button type="button" class="video-fav-filter-btn" id="videoFavFilterBtn" title="お気に入りのみ表示">♡ お気に入り</button>
                 <label class="select-wrap">
                   <select id="videoSortSelect" aria-label="並び替え">
@@ -422,6 +423,45 @@
         <p class="field-help settings-help">鍵をONにしたダッシュボードを選択すると、PIN入力画面が表示されます。</p>
         <ul class="widget-lib-list" id="dashboardLockList"></ul>
       </section>
+    </div>
+  </div>
+
+  <!-- 動画URL 一括追加モーダル -->
+  <div class="modal-backdrop" id="videoBulkModal" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-labelledby="videoBulkModalTitle">
+      <div class="modal-head">
+        <h2 id="videoBulkModalTitle">動画URL 一括追加</h2>
+        <button class="icon-btn modal-close" id="closeVideoBulkBtn" aria-label="閉じる">✕</button>
+      </div>
+      <form id="videoBulkForm">
+        <label class="field-label" for="videoBulkInput">動画URL（1行に1つ貼り付け）</label>
+        <textarea id="videoBulkInput" class="quick-memo-area video-bulk-textarea" placeholder="https://www.youtube.com/watch?v=xxxx&#10;https://youtu.be/yyyy&#10;https://vimeo.com/zzzz" required></textarea>
+        <div class="video-bulk-options">
+          <div>
+            <label class="field-label" for="videoBulkCategorySelect">一括カテゴリー</label>
+            <select id="videoBulkCategorySelect" class="text-input video-select-input"></select>
+          </div>
+          <div>
+            <label class="field-label" for="videoBulkRatingSelect">初期の星評価</label>
+            <select id="videoBulkRatingSelect" class="text-input video-select-input">
+              <option value="0">星評価なし</option>
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </div>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="videoBulkSkipDup" checked />
+          <span>すでに登録済みの重複URLはスキップする</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="action-btn-sub" id="cancelVideoBulkBtn">キャンセル</button>
+          <button type="submit" class="cta-white" id="videoBulkSubmitBtn">一括登録する</button>
+        </div>
+      </form>
     </div>
   </div>
 

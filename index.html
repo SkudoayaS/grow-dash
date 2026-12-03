@@ -415,6 +415,23 @@
 
       <section class="settings-section">
         <div class="settings-section-head">
+          <h3>PC ⇔ スマホ クラウド同期（GAS）</h3>
+          <span class="source-badge" id="cloudSyncStatus">未同期</span>
+        </div>
+        <p class="field-help settings-help">
+          ダッシュボード構成・SSR動画・カテゴリー・メモ・リンク・PINをGAS経由で自動同期します。
+        </p>
+        <div class="settings-gsc-actions">
+          <button type="button" class="action-btn" id="copyMobileSyncUrlBtn">📱 スマホ連携URLをコピー</button>
+        </div>
+        <div class="settings-gsc-actions" style="margin-top: 8px;">
+          <button type="button" class="action-btn-sub" id="cloudPushBtn">☁ 今すぐクラウドへ保存</button>
+          <button type="button" class="action-btn-sub" id="cloudPullBtn">☁ クラウドから読み込み</button>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <div class="settings-section-head">
           <h3>ダッシュボード PIN ロック</h3>
           <span class="source-badge" id="pinStatusBadge">未設定</span>
         </div>
@@ -540,5 +557,6 @@
   <script src="./app.js"></script>
   <script src="./widgets.js"></script>
   <script src="./video-widget.js"></script>
+  <script src="./cloud-sync.js"></script>
 </body>
 </html>

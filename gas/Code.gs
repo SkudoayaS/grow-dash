@@ -35,6 +35,9 @@ function doGet(e) {
     if (params.action === "ogp") {
       return jsonResponse_(fetchOgp_(params.url || ""));
     }
+    if (params.action === "sync_get") {
+      return jsonResponse_(loadCloudSync_());
+    }
 
     const sites = fetchSites_();
     if (!sites.length) {
@@ -214,6 +217,66 @@ function decodeEntities_(str) {
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+
+function doPost(e) {
+  try {
+    const raw = (e && e.postData && e.postData.contents) || "{}";
+    const body = JSON.parse(raw);
+    if (API_TOKEN && body.token !== API_TOKEN) {
+      return jsonResponse_({ error: "トークンが一致しません" });
+    }
+    if (body.action === "sync_save") {
+      return jsonResponse_(saveCloudSync_(body.payload || {}));
+    }
+    return jsonResponse_({ error: "不明なアクションです" });
+  } catch (err) {
+    return jsonResponse_({ error: err && err.message ? err.message : String(err) });
+  }
+}
+
+function saveCloudSync_(payload) {
+  const props = PropertiesService.getScriptProperties();
+  const updatedAt = new Date().toISOString();
+  const jsonStr = JSON.stringify({ updatedAt: updatedAt, data: payload });
+  const chunkSize = 8000;
+  const totalChunks = Math.ceil(jsonStr.length / chunkSize);
+
+  const prevCount = Number(props.getProperty("GROW_SYNC_CHUNKS") || "0");
+  const nextProps = {
+    GROW_SYNC_CHUNKS: String(totalChunks),
+    GROW_SYNC_UPDATED_AT: updatedAt,
+  };
+  for (let i = 0; i < totalChunks; i++) {
+    nextProps["GROW_SYNC_C_" + i] = jsonStr.slice(i * chunkSize, (i + 1) * chunkSize);
+  }
+  props.setProperties(nextProps, false);
+
+  for (let i = totalChunks; i < prevCount; i++) {
+    props.deleteProperty("GROW_SYNC_C_" + i);
+  }
+
+  return { ok: true, mode: "sync", updatedAt: updatedAt, size: jsonStr.length };
+}
+
+function loadCloudSync_() {
+  const props = PropertiesService.getScriptProperties();
+  const totalChunks = Number(props.getProperty("GROW_SYNC_CHUNKS") || "0");
+  if (!totalChunks) {
+    return { ok: true, mode: "sync", empty: true, updatedAt: "", data: null };
+  }
+  let buf = "";
+  for (let i = 0; i < totalChunks; i++) {
+    buf += props.getProperty("GROW_SYNC_C_" + i) || "";
+  }
+  const parsed = JSON.parse(buf);
+  return {
+    ok: true,
+    mode: "sync",
+    empty: false,
+    updatedAt: parsed.updatedAt || props.getProperty("GROW_SYNC_UPDATED_AT") || "",
+    data: parsed.data || {},
+  };
 }
 
 function jsonResponse_(obj) {

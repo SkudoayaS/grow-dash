@@ -1,0 +1,243 @@
+// PC⇔スマホ クラウド自動同期モジュール（GAS PropertiesService 経由）
+const CloudSync = (() => {
+  const SYNC_META_KEY = "growdash_cloud_sync_meta_v1";
+  const SYNC_KEYS = [
+    "growdash_dashboards_v1",
+    "growdash_pin_hash_v1",
+    "growdash_widget_videos_v1",
+    "growdash_widget_video_cats_v1",
+    "growdash_widget_video_folders_v1",
+    "growdash_widget_memo_v1",
+    "growdash_widget_links_v1",
+  ];
+
+  let pushTimer = null;
+  let isApplyingRemote = false;
+  let isSyncing = false;
+
+  function notify(msg) {
+    if (typeof window.showToast === "function") window.showToast(msg);
+  }
+
+  function getMeta() {
+    try {
+      return JSON.parse(localStorage.getItem(SYNC_META_KEY)) || { updatedAt: "" };
+    } catch {
+      return { updatedAt: "" };
+    }
+  }
+
+  function setMeta(updatedAt) {
+    try {
+      localStorage.setItem(SYNC_META_KEY, JSON.stringify({ updatedAt }));
+    } catch {
+      // 無視
+    }
+    renderSyncStatus();
+  }
+
+  function renderSyncStatus() {
+    const el = document.getElementById("cloudSyncStatus");
+    if (!el) return;
+    if (typeof GscApi === "undefined" || !GscApi.isConfigured()) {
+      el.textContent = "GAS未設定";
+      el.classList.remove("is-live");
+      return;
+    }
+    const meta = getMeta();
+    if (meta.updatedAt) {
+      const d = new Date(meta.updatedAt);
+      const timeStr = isNaN(d.getTime())
+        ? meta.updatedAt
+        : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      el.textContent = `同期済み (${timeStr})`;
+      el.classList.add("is-live");
+    } else {
+      el.textContent = "未同期";
+      el.classList.remove("is-live");
+    }
+  }
+
+  function collectLocalPayload() {
+    const data = {};
+    SYNC_KEYS.forEach((k) => {
+      const val = localStorage.getItem(k);
+      if (val !== null) data[k] = val;
+    });
+    return data;
+  }
+
+  function applyRemotePayload(data) {
+    if (!data || typeof data !== "object") return false;
+    isApplyingRemote = true;
+    try {
+      SYNC_KEYS.forEach((k) => {
+        if (typeof data[k] === "string") {
+          localStorage.setItem(k, data[k]);
+        }
+      });
+      return true;
+    } finally {
+      isApplyingRemote = false;
+    }
+  }
+
+  async function pushToCloud(silent = true) {
+    if (typeof GscApi === "undefined" || !GscApi.isConfigured()) {
+      if (!silent) notify("先に「GAS設定」でウェブアプリURLを設定してください");
+      return false;
+    }
+    if (isSyncing) return false;
+    isSyncing = true;
+    try {
+      const cfg = GscApi.loadConfig();
+      const res = await fetch(cfg.gasUrl.trim(), {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "sync_save",
+          token: cfg.apiToken.trim(),
+          payload: collectLocalPayload(),
+        }),
+      });
+      if (!res.ok) throw new Error(`クラウド保存エラー (${res.status})`);
+      const json = await res.json();
+      if (json.error) throw new Error(json.error);
+      if (json.updatedAt) setMeta(json.updatedAt);
+      if (!silent) notify("クラウドへ全データを保存しました");
+      return true;
+    } catch (err) {
+      if (!silent) notify(err.message || "クラウド保存に失敗しました（GASを新バージョンに再デプロイしてください）");
+      return false;
+    } finally {
+      isSyncing = false;
+    }
+  }
+
+  async function pullFromCloud(force = false, silent = false) {
+    if (typeof GscApi === "undefined" || !GscApi.isConfigured()) {
+      if (!silent) notify("先に「GAS設定」でウェブアプリURLを設定してください");
+      return false;
+    }
+    if (isSyncing) return false;
+    isSyncing = true;
+    try {
+      const cfg = GscApi.loadConfig();
+      const url = new URL(cfg.gasUrl.trim());
+      url.searchParams.set("action", "sync_get");
+      if (cfg.apiToken.trim()) url.searchParams.set("token", cfg.apiToken.trim());
+
+      const res = await fetch(url.toString(), { method: "GET" });
+      if (!res.ok) throw new Error(`クラウド読込エラー (${res.status})`);
+      const json = await res.json();
+      if (json.error) throw new Error(json.error);
+      if (json.mode !== "sync") {
+        if (!silent) notify("GASが旧バージョンです。Code.gsを更新して新バージョンで再デプロイしてください");
+        return false;
+      }
+      if (json.empty || !json.data) {
+        if (!silent) notify("クラウドに保存されたデータがまだありません。先にPC側で「クラウドへ保存」を押してください");
+        return false;
+      }
+
+      const localUpdated = getMeta().updatedAt || "";
+      if (!force && localUpdated && json.updatedAt && json.updatedAt <= localUpdated) {
+        renderSyncStatus();
+        return false;
+      }
+
+      applyRemotePayload(json.data);
+      setMeta(json.updatedAt || new Date().toISOString());
+      if (!silent) notify("クラウドからデータを復元しました。画面を更新します...");
+      setTimeout(() => window.location.reload(), silent ? 150 : 600);
+      return true;
+    } catch (err) {
+      if (!silent) notify(err.message || "クラウド読込に失敗しました");
+      return false;
+    } finally {
+      isSyncing = false;
+    }
+  }
+
+  // スマホ連携URL（?gasUrl=...&gasToken=...）の自動取り込み
+  function handleIncomingGasSetup() {
+    const params = new URLSearchParams(window.location.search);
+    const gasUrl = (params.get("gasUrl") || "").trim();
+    if (!gasUrl || !/^https:\/\/script\.google\.com\//i.test(gasUrl)) return false;
+
+    const apiToken = (params.get("gasToken") || "").trim();
+    if (typeof GscApi !== "undefined") {
+      GscApi.saveConfig({ gasUrl, apiToken });
+    }
+    const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
+    window.history.replaceState({}, "", cleanUrl);
+    notify("GAS設定を取り込みました。クラウドからデータを同期しています...");
+    return true;
+  }
+
+  function scheduleAutoPush() {
+    if (isApplyingRemote) return;
+    if (typeof GscApi === "undefined" || !GscApi.isConfigured()) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => {
+      pushToCloud(true);
+    }, 1500);
+  }
+
+  function hookLocalStorage() {
+    const origSetItem = Storage.prototype.setItem;
+    const origRemoveItem = Storage.prototype.removeItem;
+
+    Storage.prototype.setItem = function (key, value) {
+      origSetItem.apply(this, arguments);
+      if (this === window.localStorage && SYNC_KEYS.includes(key)) {
+        scheduleAutoPush();
+      }
+    };
+
+    Storage.prototype.removeItem = function (key) {
+      origRemoveItem.apply(this, arguments);
+      if (this === window.localStorage && SYNC_KEYS.includes(key)) {
+        scheduleAutoPush();
+      }
+    };
+  }
+
+  function init() {
+    hookLocalStorage();
+    const fromLink = handleIncomingGasSetup();
+    renderSyncStatus();
+
+    document.getElementById("cloudPushBtn")?.addEventListener("click", () => pushToCloud(false));
+    document.getElementById("cloudPullBtn")?.addEventListener("click", () => pullFromCloud(true, false));
+    document.getElementById("copyMobileSyncUrlBtn")?.addEventListener("click", async () => {
+      if (typeof GscApi === "undefined" || !GscApi.isConfigured()) {
+        notify("先に「GAS設定」でウェブアプリURLを保存してください");
+        return;
+      }
+      // コピー前に最新データをクラウドへ保存
+      await pushToCloud(true);
+      const cfg = GscApi.loadConfig();
+      const base = `${window.location.origin}${window.location.pathname}`;
+      const u = new URL(base);
+      u.searchParams.set("gasUrl", cfg.gasUrl.trim());
+      if (cfg.apiToken.trim()) u.searchParams.set("gasToken", cfg.apiToken.trim());
+
+      try {
+        await navigator.clipboard.writeText(u.toString());
+        notify("スマホ連携URLをコピーしました！スマホで開くだけで自動同期されます");
+      } catch {
+        window.prompt("このURLをコピーしてスマホで開いてください", u.toString());
+      }
+    });
+
+    // 起動時にクラウドの方が新しければ自動取り込み
+    if (typeof GscApi !== "undefined" && GscApi.isConfigured()) {
+      pullFromCloud(fromLink, !fromLink);
+    }
+  }
+
+  return { init, pushToCloud, pullFromCloud };
+})();
+
+document.addEventListener("DOMContentLoaded", () => CloudSync.init());

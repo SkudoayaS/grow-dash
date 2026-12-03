@@ -283,13 +283,15 @@
                 <label class="select-wrap">
                   <select id="videoSortSelect" aria-label="並び替え">
                     <option value="newest">新しい順</option>
-                    <option value="views-desc">再生数が多い順</option>
-                    <option value="views-asc">再生数が少ない順</option>
+                    <option value="myplays-desc">自分の再生が多い順</option>
+                    <option value="views-desc">サイト再生数が多い順</option>
+                    <option value="views-asc">サイト再生数が少ない順</option>
                     <option value="rating-desc">星評価が高い順</option>
                     <option value="fav-first">お気に入り優先</option>
                     <option value="title-asc">タイトル順</option>
                   </select>
                 </label>
+                <button type="button" class="video-fav-filter-btn" id="videoCatModalBtn" title="カテゴリーで絞り込み・管理">🏷 カテゴリー: すべて</button>
                 <input type="search" id="videoSearchInput" class="text-input video-search-input" placeholder="タイトル・カテゴリー・URLを検索..." />
               </div>
             </div>
@@ -322,13 +324,6 @@
               </form>
             </div>
 
-            <div class="video-cat-row">
-              <div class="video-tag-bar" id="videoTagBar" role="group" aria-label="カテゴリー絞り込み"></div>
-              <form class="video-cat-add-form" id="videoCatAddForm">
-                <input type="text" id="videoNewCatInput" class="text-input video-cat-input" placeholder="新しいカテゴリー名" maxlength="20" />
-                <button type="submit" class="action-btn-sub video-cat-add-btn">＋ カテゴリー追加</button>
-              </form>
-            </div>
             <div class="video-tile-grid" id="videoTileGrid"></div>
           </article>
         </div>
@@ -517,6 +512,24 @@
         <button type="button" class="action-btn-sub" id="copyBookmarkletBtn">コードをコピー</button>
         <button type="button" class="cta-white" id="doneBookmarkletBtn">閉じる</button>
       </div>
+    </div>
+  </div>
+
+  <!-- カテゴリー管理・絞り込みモーダル -->
+  <div class="modal-backdrop" id="videoCatModal" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-labelledby="videoCatModalTitle">
+      <div class="modal-head">
+        <h2 id="videoCatModalTitle">カテゴリー絞り込み・管理</h2>
+        <button class="icon-btn modal-close" id="closeVideoCatModalBtn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="video-cat-modal-tools">
+        <input type="search" id="videoCatSearchInput" class="text-input" placeholder="カテゴリーを検索..." />
+        <form class="video-cat-add-form" id="videoCatAddForm">
+          <input type="text" id="videoNewCatInput" class="text-input" placeholder="新しいカテゴリー名" maxlength="24" />
+          <button type="submit" class="cta-white video-cat-submit-btn">＋ 追加</button>
+        </form>
+      </div>
+      <div class="video-tag-bar video-cat-modal-list" id="videoTagBar" role="group" aria-label="カテゴリー絞り込み"></div>
     </div>
   </div>
 

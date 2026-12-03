@@ -17,6 +17,7 @@ const VideoWidget = (() => {
   let onlyFavorites = false;
   let sortBy = "newest";
   let searchQuery = "";
+  let catSearchQuery = "";
   let editingId = null;
   let microlinkRateLimited = false;
   let gasOgpWarned = false;
@@ -34,6 +35,7 @@ const VideoWidget = (() => {
             favorite: Boolean(v.favorite),
             rating: Math.min(5, Math.max(0, Number(v.rating) || 0)),
             views: Math.max(0, Number(v.views) || 0),
+            myPlays: Math.max(0, Number(v.myPlays) || 0),
           }));
         }
       }
@@ -307,10 +309,21 @@ const VideoWidget = (() => {
 
   function renderCategories() {
     const bar = document.getElementById("videoTagBar");
-    if (!bar) return;
+    const catBtn = document.getElementById("videoCatModalBtn");
 
     if (activeCategory !== "all" && activeCategory !== "__none__" && !categories.includes(activeCategory)) {
       activeCategory = "all";
+    }
+
+    if (catBtn) {
+      const label = activeCategory === "all" ? "すべて" : activeCategory === "__none__" ? "未分類" : activeCategory;
+      catBtn.textContent = `🏷 カテゴリー: ${label}`;
+      catBtn.classList.toggle("is-active", activeCategory !== "all");
+    }
+
+    if (!bar) {
+      renderCategorySelect();
+      return;
     }
 
     const folderVideos = activeFolder === "all" ? videos : videos.filter((v) => (v.folder || "main") === activeFolder);
@@ -320,9 +333,12 @@ const VideoWidget = (() => {
       counts.set(k, (counts.get(k) || 0) + 1);
     });
 
+    const cq = catSearchQuery.toLowerCase();
+    const visibleCats = cq ? categories.filter((c) => c.toLowerCase().includes(cq)) : categories;
+
     const chips = [
       `<button type="button" class="video-tag-chip ${activeCategory === "all" ? "is-active" : ""}" data-video-cat="all">すべて (${folderVideos.length})</button>`,
-      ...categories.map(
+      ...visibleCats.map(
         (c) => `
         <span class="video-cat-chip-wrap ${activeCategory === c ? "is-active" : ""}">
           <button type="button" class="video-tag-chip ${activeCategory === c ? "is-active" : ""}" data-video-cat="${escapeHtml(c)}">
@@ -333,7 +349,7 @@ const VideoWidget = (() => {
       ),
     ];
 
-    if ((counts.get("__none__") || 0) > 0) {
+    if (!cq && (counts.get("__none__") || 0) > 0) {
       chips.push(
         `<button type="button" class="video-tag-chip ${activeCategory === "__none__" ? "is-active" : ""}" data-video-cat="__none__">未分類 (${counts.get("__none__")})</button>`
       );
@@ -354,7 +370,9 @@ const VideoWidget = (() => {
 
   function sortVideos(list) {
     const arr = [...list];
-    if (sortBy === "views-desc") {
+    if (sortBy === "myplays-desc") {
+      arr.sort((a, b) => (b.myPlays || 0) - (a.myPlays || 0) || (b.views || 0) - (a.views || 0));
+    } else if (sortBy === "views-desc") {
       arr.sort((a, b) => (b.views || 0) - (a.views || 0));
     } else if (sortBy === "views-asc") {
       arr.sort((a, b) => (a.views || 0) - (b.views || 0));
@@ -422,7 +440,7 @@ const VideoWidget = (() => {
         return `
           <article class="video-tile ${isDeletedFolder ? "is-in-deleted" : ""}" data-video-id="${escapeHtml(v.id)}">
             <div class="video-tile-thumb-wrap">
-              <a class="video-tile-thumb" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" title="動画を開く">
+              <a class="video-tile-thumb" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" data-play-video="${escapeHtml(v.id)}" title="動画を開く">
                 ${
                   hasThumb
                     ? `<img src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.classList.add('is-fallback')" />`
@@ -439,7 +457,7 @@ const VideoWidget = (() => {
             </div>
             <div class="video-tile-body">
               <div class="video-tile-top">
-                <a class="video-tile-title" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(v.title)}">
+                <a class="video-tile-title" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" data-play-video="${escapeHtml(v.id)}" title="${escapeHtml(v.title)}">
                   ${escapeHtml(v.title)}
                 </a>
                 <div class="video-tile-actions">
@@ -452,7 +470,10 @@ const VideoWidget = (() => {
                   <button type="button" class="widget-mini-btn is-danger" data-del-video="${escapeHtml(v.id)}" title="完全に削除" aria-label="完全に削除">✕</button>
                 </div>
               </div>
-              <div class="video-star-row" aria-label="星評価">${renderStars(v.id, v.rating || 0)}</div>
+              <div class="video-star-meta-row">
+                <div class="video-star-row" aria-label="星評価">${renderStars(v.id, v.rating || 0)}</div>
+                ${v.myPlays ? `<span class="video-my-plays" title="自分が再生した回数">▶ ${v.myPlays}回</span>` : ""}
+              </div>
               <div class="video-tile-meta">
                 ${v.category ? `<span class="widget-cat-tag">${escapeHtml(v.category)}</span>` : `<span class="video-uncat-tag">未分類</span>`}
                 <select class="video-folder-move-select" data-folder-select="${escapeHtml(v.id)}" aria-label="フォルダ移動">${folderOptions}</select>
@@ -981,6 +1002,28 @@ const VideoWidget = (() => {
       renderAll();
     });
 
+    const openCatModal = () => {
+      catSearchQuery = "";
+      const cs = document.getElementById("videoCatSearchInput");
+      if (cs) cs.value = "";
+      renderCategories();
+      document.getElementById("videoCatModal").hidden = false;
+      setTimeout(() => cs?.focus(), 0);
+    };
+    const closeCatModal = () => {
+      document.getElementById("videoCatModal").hidden = true;
+    };
+
+    document.getElementById("videoCatModalBtn")?.addEventListener("click", openCatModal);
+    document.getElementById("closeVideoCatModalBtn")?.addEventListener("click", closeCatModal);
+    document.getElementById("videoCatModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "videoCatModal") closeCatModal();
+    });
+    document.getElementById("videoCatSearchInput")?.addEventListener("input", (e) => {
+      catSearchQuery = e.target.value.trim();
+      renderCategories();
+    });
+
     catAddForm?.addEventListener("submit", (e) => {
       e.preventDefault();
       const input = document.getElementById("videoNewCatInput");
@@ -1017,6 +1060,7 @@ const VideoWidget = (() => {
       if (!chip) return;
       activeCategory = chip.dataset.videoCat;
       renderAll();
+      closeCatModal();
     });
 
     grid?.addEventListener("change", (e) => {
@@ -1031,6 +1075,16 @@ const VideoWidget = (() => {
     });
 
     grid?.addEventListener("click", (e) => {
+      const playLink = e.target.closest("[data-play-video]");
+      if (playLink) {
+        const target = videos.find((v) => v.id === playLink.dataset.playVideo);
+        if (target) {
+          target.myPlays = (target.myPlays || 0) + 1;
+          saveVideos();
+          renderGrid();
+        }
+        return;
+      }
       const moveDelBtn = e.target.closest("[data-move-deleted]");
       if (moveDelBtn) {
         const target = videos.find((v) => v.id === moveDelBtn.dataset.moveDeleted);

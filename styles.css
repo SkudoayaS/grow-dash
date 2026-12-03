@@ -1786,6 +1786,10 @@ body.is-dash-locked #renameCurrentDashBtn {
   align-items: center;
 }
 
+.video-add-form[hidden] {
+  display: none;
+}
+
 .video-select-input {
   cursor: pointer;
 }

@@ -274,6 +274,7 @@
                 <span class="source-badge" id="videoCountLabel">0件</span>
               </div>
               <div class="video-toolbar">
+                <button type="button" class="video-fav-filter-btn" id="videoToggleAddBtn" title="動画URL追加フォームを開く">＋ 動画を追加</button>
                 <button type="button" class="video-fav-filter-btn" id="videoBookmarkletBtn" title="閲覧中の動画ページから1クリック登録するツール">🔖 1クリック登録</button>
                 <button type="button" class="video-fav-filter-btn" id="videoBulkOpenBtn" title="複数URLをまとめて登録">＋ 一括追加</button>
                 <button type="button" class="video-fav-filter-btn" id="videoExtFetchBtn" title="Chrome拡張機能で未取得URLをバックグラウンドタブから自動取得">🌐 ブラウザ自動取得</button>
@@ -293,7 +294,7 @@
               </div>
             </div>
 
-            <form class="video-add-form" id="videoAddForm">
+            <form class="video-add-form" id="videoAddForm" hidden>
               <input type="url" id="videoUrlInput" class="text-input" placeholder="動画URLを貼り付け（YouTube / Vimeo 等）" required />
               <input type="text" id="videoTitleInput" class="text-input" placeholder="タイトル（空欄で自動取得）" />
               <select id="videoCategorySelect" class="text-input video-select-input" aria-label="カテゴリー"></select>

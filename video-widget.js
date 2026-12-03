@@ -467,7 +467,17 @@ const VideoWidget = (() => {
     renderGrid();
   }
 
-  function resetForm() {
+  function setAddFormOpen(open) {
+    const form = document.getElementById("videoAddForm");
+    const btn = document.getElementById("videoToggleAddBtn");
+    if (form) form.hidden = !open;
+    if (btn) {
+      btn.classList.toggle("is-active", open);
+      btn.textContent = open ? "✕ 追加を閉じる" : "＋ 動画を追加";
+    }
+  }
+
+  function resetForm(closeAfter = true) {
     editingId = null;
     const form = document.getElementById("videoAddForm");
     if (form) form.reset();
@@ -476,12 +486,14 @@ const VideoWidget = (() => {
     const cancelBtn = document.getElementById("videoCancelEditBtn");
     if (submitBtn) submitBtn.textContent = "追加";
     if (cancelBtn) cancelBtn.hidden = true;
+    if (closeAfter) setAddFormOpen(false);
   }
 
   function startEdit(id) {
     const target = videos.find((v) => v.id === id);
     if (!target) return;
     editingId = id;
+    setAddFormOpen(true);
     document.getElementById("videoUrlInput").value = target.url;
     document.getElementById("videoTitleInput").value = target.title;
     renderCategorySelect(target.category || "");
@@ -652,6 +664,17 @@ const VideoWidget = (() => {
     const closeBookmarkletModal = () => {
       document.getElementById("videoBookmarkletModal").hidden = true;
     };
+
+    document.getElementById("videoToggleAddBtn")?.addEventListener("click", () => {
+      const formEl = document.getElementById("videoAddForm");
+      const nextOpen = Boolean(formEl?.hidden);
+      if (!nextOpen) {
+        resetForm(true);
+      } else {
+        setAddFormOpen(true);
+        document.getElementById("videoUrlInput")?.focus();
+      }
+    });
 
     document.getElementById("videoBookmarkletBtn")?.addEventListener("click", openBookmarkletModal);
     document.getElementById("closeBookmarkletBtn")?.addEventListener("click", closeBookmarkletModal);

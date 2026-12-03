@@ -197,7 +197,13 @@ function fetchOgp_(targetUrl) {
     if (originMatch) thumb = originMatch[1] + thumb;
   }
 
-  return { ok: true, mode: "ogp", title: title, thumb: thumb };
+  let views = 0;
+  const vm =
+    html.match(/itemprop=["']interactionCount["'][^>]+content=["'](\d+)["']/i) ||
+    html.match(/"(?:userInteractionCount|interactionCount|viewCount)"\s*:\s*"?(\d+)"?/i);
+  if (vm && vm[1]) views = Number(vm[1]) || 0;
+
+  return { ok: true, mode: "ogp", title: title, thumb: thumb, views: views };
 }
 
 function decodeEntities_(str) {

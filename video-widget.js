@@ -178,6 +178,7 @@ const VideoWidget = (() => {
     let title = "";
     let thumb = info.thumb;
     let provider = info.provider;
+    let views = 0;
 
     // 1. oEmbed (Vimeo / noembed)
     try {
@@ -214,6 +215,7 @@ const VideoWidget = (() => {
           if (data && data.mode === "ogp" && !data.error) {
             if (!title && data.title) title = String(data.title);
             if (!thumb && data.thumb) thumb = String(data.thumb);
+            if (!views && data.views) views = Math.max(0, Number(data.views) || 0);
           } else if (data && !data.mode && !gasOgpWarned) {
             gasOgpWarned = true;
             notify("GASが旧バージョンのためOGP抽出が無効です。Code.gsを新バージョンで再デプロイしてください");
@@ -245,7 +247,7 @@ const VideoWidget = (() => {
       }
     }
 
-    return { title: title || info.fallbackTitle, thumb, provider };
+    return { title: title || info.fallbackTitle, thumb, provider, views };
   }
 
   function renderCategorySelect(selected = "") {
@@ -507,7 +509,7 @@ const VideoWidget = (() => {
 
   function buildBookmarkletCode() {
     const base = `${window.location.origin}${window.location.pathname}`;
-    const fn = `(function(){var u=location.href,m=function(s){var e=document.querySelector(s);return e?e.getAttribute('content')||e.getAttribute('poster')||'':''},t=m('meta[property="og:title"]')||m('meta[name="twitter:title"]')||document.title||u,i=m('meta[property="og:image:secure_url"]')||m('meta[property="og:image"]')||m('meta[name="twitter:image"]')||m('video[poster]');if(i&&i.indexOf('//')===0)i='https:'+i;else if(i&&i.indexOf('/')===0)i=location.origin+i;window.open('${base}?addVideo='+encodeURIComponent(u)+'&title='+encodeURIComponent(t)+'&thumb='+encodeURIComponent(i),'_blank');})();`;
+    const fn = `(function(){var u=location.href,m=function(s){var e=document.querySelector(s);return e?e.getAttribute('content')||e.getAttribute('poster')||'':''},t=m('meta[property="og:title"]')||m('meta[name="twitter:title"]')||document.title||u,i=m('meta[property="og:image:secure_url"]')||m('meta[property="og:image"]')||m('meta[name="twitter:image"]')||m('video[poster]');if(i&&i.indexOf('//')===0)i='https:'+i;else if(i&&i.indexOf('/')===0)i=location.origin+i;var pc=function(r){if(!r)return 0;var s=String(r).replace(/[\\s,]/g,''),x=s.match(/(\\d+(?:\\.\\d+)?)(億|万|[KMB])?/i);if(!x)return 0;var n=parseFloat(x[1]),k=(x[2]||'').toUpperCase();if(k==='億')n*=1e8;else if(k==='万')n*=1e4;else if(k==='K')n*=1e3;else if(k==='M')n*=1e6;else if(k==='B')n*=1e9;return Math.round(n)||0;};var v=pc(m('meta[itemprop="interactionCount"]'));if(!v){var b=(document.body.innerText||'').slice(0,15000),vm=b.match(/(\\d[\\d,.]*(?:\\.\\d+)?\\s*(?:億|万|[KMB])?)\\s*(?:回視聴|回再生|再生|views?)/i)||b.match(/(?:再生回数|視聴回数|閲覧数|views?)\\s*[:：]?\\s*(\\d[\\d,.]*(?:\\.\\d+)?\\s*(?:億|万|[KMB])?)/i);if(vm&&vm[1])v=pc(vm[1]);}window.open('${base}?addVideo='+encodeURIComponent(u)+'&title='+encodeURIComponent(t)+'&thumb='+encodeURIComponent(i)+'&views='+v,'_blank');})();`;
     return `javascript:${fn}`;
   }
 
@@ -520,13 +522,15 @@ const VideoWidget = (() => {
 
     const title = (params.get("title") || "").trim() || info.fallbackTitle;
     const thumb = (params.get("thumb") || "").trim() || info.thumb;
+    const views = Math.max(0, Number(params.get("views")) || 0);
     const existing = videos.find((v) => v.url === info.url);
 
     if (existing) {
       if (thumb) existing.thumb = thumb;
+      if (views > 0) existing.views = views;
       if (title && title !== info.fallbackTitle) existing.title = title;
       saveVideos();
-      notify(`登録済み動画「${existing.title}」のサムネイル・タイトルを更新しました`);
+      notify(`登録済み動画「${existing.title}」の情報を更新しました`);
     } else {
       videos.unshift({
         id: `vid-${Date.now().toString(36)}`,
@@ -534,7 +538,7 @@ const VideoWidget = (() => {
         title,
         folder: "main",
         category: "",
-        views: 0,
+        views,
         rating: 0,
         favorite: false,
         thumb,
@@ -593,11 +597,13 @@ const VideoWidget = (() => {
         let title = manualTitle;
         let thumb = manualThumb || info.thumb;
         let provider = info.provider;
+        let resolvedViews = views;
 
-        if (!title || !thumb) {
+        if (!title || !thumb || !resolvedViews) {
           const meta = await fetchVideoMetadata(info);
           if (!title) title = meta.title;
           if (!thumb) thumb = meta.thumb;
+          if (!resolvedViews && meta.views) resolvedViews = meta.views;
           if (meta.provider) provider = meta.provider;
         }
 
@@ -607,7 +613,7 @@ const VideoWidget = (() => {
             target.url = info.url;
             target.title = title;
             target.category = category;
-            target.views = views;
+            target.views = resolvedViews;
             target.rating = rating;
             target.thumb = thumb;
             target.provider = provider;
@@ -622,7 +628,7 @@ const VideoWidget = (() => {
             title,
             folder: targetFolder,
             category,
-            views,
+            views: resolvedViews,
             rating,
             favorite: false,
             thumb,
@@ -716,6 +722,10 @@ const VideoWidget = (() => {
             target.thumb = msg.thumb;
             changed = true;
           }
+          if (msg.views > 0 && msg.views !== target.views) {
+            target.views = msg.views;
+            changed = true;
+          }
           const info = parseVideoUrl(target.url);
           if (msg.title && (!target.title || (info && target.title === info.fallbackTitle) || target.title === target.provider)) {
             target.title = msg.title;
@@ -745,9 +755,9 @@ const VideoWidget = (() => {
         notify("Chrome拡張機能（chrome-extensionフォルダ）を読み込んでページをリロードしてください");
         return;
       }
-      const targets = videos.filter((v) => !v.thumb || v.title === v.provider || /^https?:\/\//i.test(v.title));
+      const targets = videos.filter((v) => !v.thumb || !v.views || v.title === v.provider || /^https?:\/\//i.test(v.title));
       if (!targets.length) {
-        notify("すべての動画にサムネイルが設定済みです");
+        notify("すべての動画にサムネイル・再生数が設定済みです");
         return;
       }
       const extBtn = document.getElementById("videoExtFetchBtn");
@@ -885,7 +895,7 @@ const VideoWidget = (() => {
                 title: meta.title,
                 folder,
                 category,
-                views: 0,
+                views: meta.views || 0,
                 rating,
                 favorite: false,
                 thumb: meta.thumb,

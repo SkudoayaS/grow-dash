@@ -19,7 +19,7 @@ async function runBatch(sourceTabId, items) {
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const res = await fetchFromBackgroundTab(item.url);
-      if (res.thumb || res.title) updated++;
+      if (res.thumb || res.title || res.views > 0) updated++;
       else skipped++;
 
       await safeSend(sourceTabId, {
@@ -28,6 +28,7 @@ async function runBatch(sourceTabId, items) {
         url: item.url,
         title: res.title || "",
         thumb: res.thumb || "",
+        views: res.views || 0,
         status: res.status || "ok",
         done: i + 1,
         total: items.length,
@@ -132,7 +133,49 @@ async function fetchFromBackgroundTab(url) {
           thumb = `${location.origin}${thumb}`;
         }
 
-        return { title: rawTitle, thumb, status: thumb ? "ok" : "not_found" };
+        // 再生数抽出（JSON-LD / meta / ページ内テキスト）
+        const parseCount = (raw) => {
+          if (!raw) return 0;
+          const s = String(raw).replace(/[\s,]/g, "");
+          const m = s.match(/(\d+(?:\.\d+)?)(億|万|[KMB])?/i);
+          if (!m) return 0;
+          let num = parseFloat(m[1]);
+          const unit = (m[2] || "").toUpperCase();
+          if (unit === "億") num *= 100000000;
+          else if (unit === "万") num *= 10000;
+          else if (unit === "K") num *= 1000;
+          else if (unit === "M") num *= 1000000;
+          else if (unit === "B") num *= 1000000000;
+          return Number.isFinite(num) ? Math.round(num) : 0;
+        };
+
+        let views = parseCount(pick('meta[itemprop="interactionCount"]'));
+        if (!views) {
+          const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+          for (const s of scripts) {
+            const m = (s.textContent || "").match(/"(?:userInteractionCount|interactionCount|viewCount)"\s*:\s*"?(\d+)"?/i);
+            if (m && m[1]) {
+              views = parseCount(m[1]);
+              if (views > 0) break;
+            }
+          }
+        }
+        if (!views) {
+          const bodyText = (document.body?.innerText || "").slice(0, 15000);
+          const patterns = [
+            /(\d[\d,.]*(?:\.\d+)?\s*(?:億|万|[KMB])?)\s*(?:回視聴|回再生|再生|views?)/i,
+            /(?:再生回数|視聴回数|閲覧数|views?)\s*[:：]?\s*(\d[\d,.]*(?:\.\d+)?\s*(?:億|万|[KMB])?)/i,
+          ];
+          for (const re of patterns) {
+            const m = bodyText.match(re);
+            if (m && m[1]) {
+              views = parseCount(m[1]);
+              if (views > 0) break;
+            }
+          }
+        }
+
+        return { title: rawTitle, thumb, views, status: thumb || views ? "ok" : "not_found" };
       },
     });
 

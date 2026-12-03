@@ -472,7 +472,10 @@ const VideoWidget = (() => {
               </div>
               <div class="video-star-meta-row">
                 <div class="video-star-row" aria-label="星評価">${renderStars(v.id, v.rating || 0)}</div>
-                ${v.myPlays ? `<span class="video-my-plays" title="自分が再生した回数">▶ ${v.myPlays}回</span>` : ""}
+                <div class="video-counts-group">
+                  <span class="video-site-views" title="サイト上の再生数">👁 ${viewsText || "—"}</span>
+                  ${v.myPlays ? `<span class="video-my-plays" title="自分が再生した回数">▶ ${v.myPlays}回</span>` : ""}
+                </div>
               </div>
               <div class="video-tile-meta">
                 ${v.category ? `<span class="widget-cat-tag">${escapeHtml(v.category)}</span>` : `<span class="video-uncat-tag">未分類</span>`}

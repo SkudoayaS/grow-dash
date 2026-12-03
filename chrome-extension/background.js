@@ -161,9 +161,22 @@ async function fetchFromBackgroundTab(url) {
           }
         }
         if (!views) {
+          const viewEls = document.querySelectorAll('[class*="view" i], [id*="view" i], [aria-label*="view" i], [aria-label*="再生" i], [aria-label*="視聴" i]');
+          for (const el of viewEls) {
+            const txt = (el.textContent || "").trim();
+            if (txt.length > 0 && txt.length <= 32 && /\d/.test(txt)) {
+              const n = parseCount(txt);
+              if (n > 0) {
+                views = n;
+                break;
+              }
+            }
+          }
+        }
+        if (!views) {
           const bodyText = (document.body?.innerText || "").slice(0, 15000);
           const patterns = [
-            /(\d[\d,.]*(?:\.\d+)?\s*(?:億|万|[KMB])?)\s*(?:回視聴|回再生|再生|views?)/i,
+            /(\d[\d,.]*(?:\.\d+)?\s*(?:億|万|[KMB])?)\s*(?:回の視聴|回視聴|回再生|再生|views?)/i,
             /(?:再生回数|視聴回数|閲覧数|views?)\s*[:：]?\s*(\d[\d,.]*(?:\.\d+)?\s*(?:億|万|[KMB])?)/i,
           ];
           for (const re of patterns) {

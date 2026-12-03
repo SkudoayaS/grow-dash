@@ -1,6 +1,7 @@
 // ウィジェット管理モジュール（追加・削除・復元・並び替え・自由リサイズ・保存）
 const WidgetManager = (() => {
   const LAYOUT_KEY = "growdash_layout_v1";
+  const DASHBOARDS_KEY = "growdash_dashboards_v1";
   const MEMO_KEY = "growdash_widget_memo_v1";
   const LINKS_KEY = "growdash_widget_links_v1";
 
@@ -82,68 +83,211 @@ const WidgetManager = (() => {
     { title: "Google Cloud Console", url: "https://console.cloud.google.com/" },
   ];
 
+  let store = { activeId: "", dashboards: [] };
   let layout = [];
   let isEditMode = false;
   let draggingId = null;
+  let dashModalMode = { type: "create", targetId: null };
 
   function getDef(id) {
     return REGISTRY.find((r) => r.id === id);
   }
 
-  function createDefaultLayout() {
+  function createDefaultLayout(allHidden = false) {
     return REGISTRY.map((r) => ({
       id: r.id,
-      visible: r.defaultVisible,
+      visible: allHidden ? false : r.defaultVisible,
       colSpan: r.defaultColSpan,
       height: r.defaultHeight,
     }));
   }
 
-  function loadLayout() {
+  function normalizeLayout(rawLayout) {
+    if (!Array.isArray(rawLayout) || !rawLayout.length) return createDefaultLayout();
+    const seen = new Set();
+    const merged = [];
+    rawLayout.forEach((item) => {
+      const def = getDef(item.id);
+      if (!def || seen.has(item.id)) return;
+      seen.add(item.id);
+      merged.push({
+        id: item.id,
+        visible: Boolean(item.visible),
+        colSpan: clamp(Number(item.colSpan) || def.defaultColSpan, def.minColSpan, 12),
+        height: item.height ? Math.max(120, Number(item.height)) : null,
+      });
+    });
+    REGISTRY.forEach((def) => {
+      if (!seen.has(def.id)) {
+        merged.push({
+          id: def.id,
+          visible: def.defaultVisible,
+          colSpan: def.defaultColSpan,
+          height: def.defaultHeight,
+        });
+      }
+    });
+    return merged;
+  }
+
+  function loadStore() {
     try {
-      const raw = localStorage.getItem(LAYOUT_KEY);
+      const raw = localStorage.getItem(DASHBOARDS_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length) {
-          const seen = new Set();
-          const merged = [];
-          parsed.forEach((item) => {
-            const def = getDef(item.id);
-            if (!def || seen.has(item.id)) return;
-            seen.add(item.id);
-            merged.push({
-              id: item.id,
-              visible: Boolean(item.visible),
-              colSpan: clamp(Number(item.colSpan) || def.defaultColSpan, def.minColSpan, 12),
-              height: item.height ? Math.max(120, Number(item.height)) : null,
-            });
-          });
-          // 新規追加されたウィジェットを末尾に補完
-          REGISTRY.forEach((def) => {
-            if (!seen.has(def.id)) {
-              merged.push({
-                id: def.id,
-                visible: def.defaultVisible,
-                colSpan: def.defaultColSpan,
-                height: def.defaultHeight,
-              });
-            }
-          });
-          return merged;
+        if (Array.isArray(parsed?.dashboards) && parsed.dashboards.length) {
+          const dashboards = parsed.dashboards.map((d, idx) => ({
+            id: d.id || `dash-${idx + 1}`,
+            name: String(d.name || `ダッシュボード ${idx + 1}`).trim() || `ダッシュボード ${idx + 1}`,
+            layout: normalizeLayout(d.layout),
+          }));
+          const activeExists = dashboards.some((d) => d.id === parsed.activeId);
+          return {
+            activeId: activeExists ? parsed.activeId : dashboards[0].id,
+            dashboards,
+          };
         }
       }
     } catch {
-      // デフォルト使用
+      // フォールバック
     }
-    return createDefaultLayout();
-  }
 
-  function saveLayout() {
+    // 既存の単一レイアウト設定があれば初回移行
+    let initialLayout = createDefaultLayout();
     try {
-      localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+      const legacy = localStorage.getItem(LAYOUT_KEY);
+      if (legacy) initialLayout = normalizeLayout(JSON.parse(legacy));
     } catch {
       // 無視
     }
+    return {
+      activeId: "dash-main",
+      dashboards: [{ id: "dash-main", name: "メインダッシュボード", layout: initialLayout }],
+    };
+  }
+
+  function getActiveDashboard() {
+    return store.dashboards.find((d) => d.id === store.activeId) || store.dashboards[0];
+  }
+
+  function saveLayout() {
+    const active = getActiveDashboard();
+    if (active) active.layout = layout;
+    try {
+      localStorage.setItem(DASHBOARDS_KEY, JSON.stringify(store));
+    } catch {
+      // 無視
+    }
+  }
+
+  function renderDashboardNav() {
+    const nav = document.getElementById("dashboardNavList");
+    const heading = document.getElementById("dashboardHeading");
+    const active = getActiveDashboard();
+    if (heading && active) heading.textContent = active.name;
+    if (active) document.title = `${active.name} - GROW DASH`;
+    if (!nav) return;
+
+    const canDelete = store.dashboards.length > 1;
+    nav.innerHTML = store.dashboards
+      .map((d) => {
+        const isActive = d.id === store.activeId;
+        return `
+          <div class="nav-dash-row ${isActive ? "is-active" : ""}" data-dash-id="${escapeAttr(d.id)}">
+            <button type="button" class="nav-item ${isActive ? "is-active" : ""}" data-select-dash="${escapeAttr(d.id)}" title="ダブルクリックで名前変更">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span class="nav-dash-name">${escapeHtml(d.name)}</span>
+            </button>
+            <div class="nav-dash-actions">
+              <button type="button" class="nav-mini-btn" data-rename-dash="${escapeAttr(d.id)}" title="名前を変更" aria-label="名前を変更">✎</button>
+              ${canDelete ? `<button type="button" class="nav-mini-btn is-danger" data-delete-dash="${escapeAttr(d.id)}" title="削除" aria-label="削除">✕</button>` : ""}
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function switchDashboard(id) {
+    const target = store.dashboards.find((d) => d.id === id);
+    if (!target) return;
+    store.activeId = target.id;
+    layout = target.layout;
+    saveLayout();
+    renderDashboardNav();
+    applyLayout();
+  }
+
+  function openDashboardModal(type, targetId = null) {
+    dashModalMode = { type, targetId };
+    const modal = document.getElementById("dashboardModal");
+    const titleEl = document.getElementById("dashboardModalTitle");
+    const inputEl = document.getElementById("dashboardNameInput");
+    const dupWrap = document.getElementById("duplicateLayoutWrap");
+    const dupCheck = document.getElementById("duplicateLayoutCheck");
+    const saveBtn = document.getElementById("saveDashModalBtn");
+
+    if (type === "rename") {
+      const target = store.dashboards.find((d) => d.id === targetId);
+      if (!target) return;
+      titleEl.textContent = "ダッシュボード名を変更";
+      inputEl.value = target.name;
+      dupWrap.hidden = true;
+      saveBtn.textContent = "保存する";
+    } else {
+      titleEl.textContent = "新しいダッシュボードを作成";
+      inputEl.value = "";
+      dupWrap.hidden = false;
+      dupCheck.checked = false;
+      saveBtn.textContent = "作成する";
+    }
+
+    modal.hidden = false;
+    setTimeout(() => {
+      inputEl.focus();
+      inputEl.select();
+    }, 0);
+  }
+
+  function closeDashboardModal() {
+    document.getElementById("dashboardModal").hidden = true;
+  }
+
+  function createDashboard(name, copyCurrent) {
+    const id = `dash-${Date.now().toString(36)}`;
+    const newLayout = copyCurrent
+      ? layout.map((item) => ({ ...item }))
+      : createDefaultLayout(true);
+    store.dashboards.push({ id, name, layout: newLayout });
+    switchDashboard(id);
+    notify(`「${name}」を作成しました${copyCurrent ? "" : "（ウィジェットから項目を追加できます）"}`);
+  }
+
+  function renameDashboard(id, name) {
+    const target = store.dashboards.find((d) => d.id === id);
+    if (!target) return;
+    target.name = name;
+    saveLayout();
+    renderDashboardNav();
+    notify(`ダッシュボード名を「${name}」に変更しました`);
+  }
+
+  function deleteDashboard(id) {
+    if (store.dashboards.length <= 1) {
+      notify("最後のダッシュボードは削除できません");
+      return;
+    }
+    const target = store.dashboards.find((d) => d.id === id);
+    if (!target) return;
+    if (!window.confirm(`ダッシュボード「${target.name}」を削除しますか？`)) return;
+    store.dashboards = store.dashboards.filter((d) => d.id !== id);
+    if (store.activeId === id) {
+      store.activeId = store.dashboards[0].id;
+      layout = store.dashboards[0].layout;
+    }
+    saveLayout();
+    renderDashboardNav();
+    applyLayout();
+    notify(`「${target.name}」を削除しました`);
   }
 
   function clamp(val, min, max) {
@@ -518,10 +662,57 @@ const WidgetManager = (() => {
   }
 
   function init() {
-    layout = loadLayout();
+    store = loadStore();
+    layout = getActiveDashboard().layout;
+    renderDashboardNav();
     applyLayout();
     initMemoWidget();
     initQuickLinksWidget();
+
+    document.getElementById("addDashboardBtn")?.addEventListener("click", () => openDashboardModal("create"));
+    document.getElementById("renameCurrentDashBtn")?.addEventListener("click", () => {
+      const active = getActiveDashboard();
+      if (active) openDashboardModal("rename", active.id);
+    });
+    document.getElementById("closeDashModalBtn")?.addEventListener("click", closeDashboardModal);
+    document.getElementById("cancelDashModalBtn")?.addEventListener("click", closeDashboardModal);
+    document.getElementById("dashboardModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "dashboardModal") closeDashboardModal();
+    });
+    document.getElementById("dashboardModalForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("dashboardNameInput").value.trim();
+      if (!name) return;
+      if (dashModalMode.type === "rename" && dashModalMode.targetId) {
+        renameDashboard(dashModalMode.targetId, name);
+      } else {
+        const copyCurrent = document.getElementById("duplicateLayoutCheck").checked;
+        createDashboard(name, copyCurrent);
+      }
+      closeDashboardModal();
+    });
+
+    const navList = document.getElementById("dashboardNavList");
+    navList?.addEventListener("click", (e) => {
+      const renameBtn = e.target.closest("[data-rename-dash]");
+      if (renameBtn) {
+        e.stopPropagation();
+        openDashboardModal("rename", renameBtn.dataset.renameDash);
+        return;
+      }
+      const delBtn = e.target.closest("[data-delete-dash]");
+      if (delBtn) {
+        e.stopPropagation();
+        deleteDashboard(delBtn.dataset.deleteDash);
+        return;
+      }
+      const selBtn = e.target.closest("[data-select-dash]");
+      if (selBtn) switchDashboard(selBtn.dataset.selectDash);
+    });
+    navList?.addEventListener("dblclick", (e) => {
+      const selBtn = e.target.closest("[data-select-dash]");
+      if (selBtn) openDashboardModal("rename", selBtn.dataset.selectDash);
+    });
 
     document.getElementById("editLayoutBtn")?.addEventListener("click", () => setEditMode(!isEditMode));
     document.getElementById("openWidgetsBtn")?.addEventListener("click", openLibraryModal);

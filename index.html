@@ -31,28 +31,11 @@
         <span class="brand-text">GROW <span class="brand-accent">DASH</span></span>
       </div>
 
-      <nav class="nav-list" aria-label="メインナビゲーション">
-        <button class="nav-item is-active" data-nav="dashboard">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-          <span>ダッシュボード</span>
-        </button>
-        <button class="nav-item" data-nav="analytics">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
-          <span>アナリティクス</span>
-        </button>
-        <button class="nav-item" data-nav="sales">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-          <span>収益管理</span>
-        </button>
-        <button class="nav-item" data-nav="audience">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>オーディエンス</span>
-        </button>
-        <button class="nav-item" data-nav="reports">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-          <span>レポート</span>
-        </button>
-      </nav>
+      <div class="nav-section-head">
+        <p class="section-label">ダッシュボード</p>
+        <button type="button" class="nav-add-btn" id="addDashboardBtn" title="新しいダッシュボードを追加" aria-label="新しいダッシュボードを追加">＋</button>
+      </div>
+      <nav class="nav-list" id="dashboardNavList" aria-label="ダッシュボード一覧"></nav>
 
       <div class="quick-action">
         <p class="section-label">GOOGLE 連携</p>
@@ -97,8 +80,13 @@
       <!-- ヘッダー -->
       <header class="topbar">
         <div class="hero-copy">
-          <p class="eyebrow">GOOGLE SEARCH CONSOLE</p>
-          <h1>検索パフォーマンス。<br /><span class="highlight">成長を可視化しよう！</span></h1>
+          <p class="eyebrow">PERSONAL DASHBOARD</p>
+          <div class="hero-title-row">
+            <h1 id="dashboardHeading">メインダッシュボード</h1>
+            <button type="button" class="icon-btn title-rename-btn" id="renameCurrentDashBtn" title="ダッシュボード名を変更" aria-label="ダッシュボード名を変更">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+          </div>
           <p class="subtitle" id="dataSourceSubtitle">サンプルデータを表示中 — 左の「Googleで接続」からSearch Console APIと直接連携できます。</p>
         </div>
 
@@ -312,6 +300,28 @@
       <div class="modal-actions">
         <button class="action-btn-sub" id="resetLayoutBtn">初期レイアウトに戻す</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ダッシュボード追加・名前変更モーダル -->
+  <div class="modal-backdrop" id="dashboardModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dashboardModalTitle">
+      <div class="modal-head">
+        <h2 id="dashboardModalTitle">新しいダッシュボードを作成</h2>
+        <button class="icon-btn modal-close" id="closeDashModalBtn" aria-label="閉じる">✕</button>
+      </div>
+      <form id="dashboardModalForm">
+        <label class="field-label" for="dashboardNameInput">ダッシュボード名</label>
+        <input type="text" id="dashboardNameInput" class="text-input" placeholder="例: SEO分析 / 作業メモ" maxlength="32" required />
+        <label class="checkbox-row" id="duplicateLayoutWrap">
+          <input type="checkbox" id="duplicateLayoutCheck" />
+          <span>現在のウィジェット配置をコピーして作成する（オフで空から作成）</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="action-btn-sub" id="cancelDashModalBtn">キャンセル</button>
+          <button type="submit" class="cta-white" id="saveDashModalBtn">作成する</button>
+        </div>
+      </form>
     </div>
   </div>
 

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GROW DASH - パーソナルダッシュボード</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- 左サイドバー -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M13 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13 2Z" fill="url(#boltGrad)" />
+            <defs>
+              <linearGradient id="boltGrad" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38BDF8" />
+                <stop offset="1" stop-color="#A855F7" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <span class="brand-text">GROW <span class="brand-accent">DASH</span></span>
+      </div>
+
+      <nav class="nav-list" aria-label="メインナビゲーション">
+        <button class="nav-item is-active" data-nav="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>ダッシュボード</span>
+        </button>
+        <button class="nav-item" data-nav="analytics">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+          <span>アナリティクス</span>
+        </button>
+        <button class="nav-item" data-nav="sales">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          <span>収益管理</span>
+        </button>
+        <button class="nav-item" data-nav="audience">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>オーディエンス</span>
+        </button>
+        <button class="nav-item" data-nav="reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+          <span>レポート</span>
+        </button>
+      </nav>
+
+      <div class="quick-action">
+        <p class="section-label">GOOGLE 連携</p>
+        <button class="action-btn" id="googleConnectBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+          <span id="googleConnectLabel">Googleで接続</span>
+        </button>
+        <button class="action-btn-sub" id="apiSettingsBtn">API設定</button>
+      </div>
+
+      <div class="pro-tip-card">
+        <span class="pro-badge">Pro Tip</span>
+        <p class="pro-text">上位 <strong>8%</strong> のクリエイターを上回るパフォーマンスです！</p>
+        <div class="rocket-art" aria-hidden="true">
+          <svg viewBox="0 0 120 90" fill="none">
+            <ellipse cx="42" cy="84" rx="44" ry="14" fill="rgba(167,139,250,0.35)"/>
+            <ellipse cx="78" cy="86" rx="34" ry="12" fill="rgba(139,92,246,0.45)"/>
+            <g transform="translate(56 8) rotate(24)">
+              <path d="M20 0C32 10 34 30 30 46H10C6 30 8 10 20 0Z" fill="url(#rocketBody)"/>
+              <path d="M10 34L0 46L11 45Z" fill="#7C3AED"/>
+              <path d="M30 34L40 46L29 45Z" fill="#7C3AED"/>
+              <circle cx="20" cy="22" r="6" fill="#0F172A" stroke="#C4B5FD" stroke-width="2.5"/>
+              <path d="M15 47C15 56 20 64 20 64C20 64 25 56 25 47Z" fill="url(#flameGrad)"/>
+            </g>
+            <defs>
+              <linearGradient id="rocketBody" x1="8" y1="0" x2="32" y2="46" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#E9D5FF"/>
+                <stop offset="1" stop-color="#8B5CF6"/>
+              </linearGradient>
+              <linearGradient id="flameGrad" x1="20" y1="47" x2="20" y2="64" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FDE047"/>
+                <stop offset="1" stop-color="#F97316"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+      </div>
+    </aside>
+
+    <!-- メインコンテンツ -->
+    <main class="main-content">
+      <!-- ヘッダー -->
+      <header class="topbar">
+        <div class="hero-copy">
+          <p class="eyebrow">GOOGLE SEARCH CONSOLE</p>
+          <h1>検索パフォーマンス。<br /><span class="highlight">成長を可視化しよう！</span></h1>
+          <p class="subtitle" id="dataSourceSubtitle">サンプルデータを表示中 — 左の「Googleで接続」からSearch Console APIと直接連携できます。</p>
+        </div>
+
+        <div class="topbar-controls">
+          <span class="source-badge" id="sourceBadge">サンプル</span>
+          <label class="select-wrap" id="siteSelectWrap" hidden>
+            <select id="siteSelect" aria-label="Search Console プロパティ"></select>
+          </label>
+          <button class="date-pill" id="dateRangeBtn" title="期間を切り替え">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span id="dateRangeLabel">直近28日間</span>
+          </button>
+
+          <button class="icon-btn" id="refreshApiBtn" title="最新データを再取得" aria-label="最新データを再取得" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
+
+          <button class="icon-btn" id="resetDataBtn" title="サンプルデータに戻す" aria-label="サンプルデータに戻す" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+
+          <div class="profile-chip">
+            <div class="avatar" aria-hidden="true">SC</div>
+            <div class="profile-meta">
+              <span class="profile-name">My Site</span>
+              <span class="profile-role">Search Console</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- 上段 KPI カード 4枚 -->
+      <section class="kpi-grid" id="kpiGrid" aria-label="主要指標"></section>
+
+      <!-- 中段・下段グリッド -->
+      <section class="dashboard-grid">
+        <div class="left-column">
+          <!-- 折れ線エリアチャート -->
+          <article class="glass-card chart-card">
+            <div class="card-header">
+              <div>
+                <p class="card-kicker">検索パフォーマンス推移</p>
+                <div class="metric-row">
+                  <strong class="metric-big" id="primaryMetricTotal">12,480</strong>
+                  <span class="trend-up" id="primaryMetricDelta">↑ 14.2%</span>
+                </div>
+                <p class="compare-text" id="primaryMetricCompare">クリック数と表示回数を表示中（カードまたは下のボタンで切替）</p>
+              </div>
+              <div class="chart-controls">
+                <label class="select-wrap">
+                  <select id="periodSelect" aria-label="集計期間">
+                    <option value="7">7日間</option>
+                    <option value="28" selected>28日間</option>
+                    <option value="all">全期間</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="metric-toggles" id="metricToggles" role="group" aria-label="表示指標の切り替え"></div>
+
+            <div class="line-chart-wrap" id="lineChartWrap">
+              <svg id="lineChartSvg" viewBox="0 0 640 240" preserveAspectRatio="none"></svg>
+              <div class="chart-tooltip" id="chartTooltip" hidden></div>
+            </div>
+          </article>
+
+          <!-- キーインサイト -->
+          <article class="insight-banner">
+            <div class="insight-left">
+              <div class="trophy-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none">
+                  <path d="M14 8h20v12a10 10 0 0 1-20 0V8z" fill="url(#gold)"/>
+                  <path d="M14 11H8a5 5 0 0 0 5 10h2M34 11h6a5 5 0 0 1-5 10h-2" stroke="#FBBF24" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M24 30v7M16 40h16" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+                  <rect x="14" y="38" width="20" height="5" rx="2" fill="#B45309"/>
+                  <defs>
+                    <linearGradient id="gold" x1="14" y1="8" x2="34" y2="30" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#FEF08A"/>
+                      <stop offset="0.5" stop-color="#FACC15"/>
+                      <stop offset="1" stop-color="#D97706"/>
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </div>
+              <div>
+                <p class="insight-kicker">SEARCH INSIGHT</p>
+                <h2 class="insight-title" id="insightTitle">クリック数が最も多い曜日を分析中</h2>
+                <p class="insight-desc" id="insightDesc">Googleアカウントでログインすると、Search Console APIから最新90日分のデータを直接取得します。</p>
+              </div>
+            </div>
+            <button class="cta-white" id="insightConnectBtn">Googleで接続</button>
+          </article>
+        </div>
+
+        <div class="right-column">
+          <!-- ドーナツチャート -->
+          <article class="glass-card donut-card">
+            <div class="card-header compact">
+              <p class="card-kicker">デバイス別クリック</p>
+            </div>
+            <div class="donut-layout">
+              <div class="donut-wrap">
+                <svg id="donutSvg" viewBox="0 0 180 180"></svg>
+                <div class="donut-center">
+                  <strong id="donutTotal">12.5K</strong>
+                  <span>総クリック</span>
+                </div>
+              </div>
+              <ul class="legend-list" id="trafficLegend"></ul>
+            </div>
+          </article>
+
+          <!-- 上位クエリ -->
+          <article class="glass-card videos-card">
+            <div class="card-header compact">
+              <p class="card-kicker">上位の検索クエリ</p>
+              <button class="text-link" id="viewAllBtn">件数切替</button>
+            </div>
+            <ul class="video-list" id="queryList"></ul>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Google API 設定モーダル -->
+  <div class="modal-backdrop" id="apiModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+      <div class="modal-head">
+        <h2 id="apiModalTitle">Google Search Console API 設定</h2>
+        <button class="icon-btn modal-close" id="closeModalBtn" aria-label="閉じる">✕</button>
+      </div>
+      <p class="modal-note" id="protocolWarning" hidden>
+        ⚠ 現在は <code>file://</code> で開いています。Google OAuth認証は <code>http://localhost</code> または HTTPS 環境でのみ動作します。
+      </p>
+      <label class="field-label" for="clientIdInput">OAuth 2.0 クライアントID（ウェブアプリケーション）</label>
+      <input type="text" id="clientIdInput" class="text-input" placeholder="例: 1234567890-xxxx.apps.googleusercontent.com" />
+      <p class="field-help">
+        Google Cloud Console で Search Console API を有効化し、承認済みの JavaScript 生成元に現在のURL（例: <code id="currentOriginText"></code>）を登録してください。
+      </p>
+      <div class="modal-actions">
+        <button class="action-btn-sub" id="cancelModalBtn">キャンセル</button>
+        <button class="cta-white" id="saveAndConnectBtn">保存してGoogleで接続</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- フィードバック用トースト -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./gsc-api.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

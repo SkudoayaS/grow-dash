@@ -1288,39 +1288,88 @@ body.is-editing-layout .widget-resize-handle {
 
 .quick-links-list {
   list-style: none;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 8px;
+  align-content: start;
   flex: 1;
 }
 
 .quick-link-row {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border-subtle);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.quick-link-row:hover {
+  background: rgba(139, 92, 246, 0.16);
+  border-color: var(--border-glow);
+  transform: translateY(-1px);
 }
 
 .quick-link-row a {
-  color: #c4b5fd;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 26px 8px 10px;
+  color: #e9d5ff;
   text-decoration: none;
-  font-size: 0.86rem;
+  font-size: 0.8rem;
   font-weight: 600;
+  min-width: 0;
+}
+
+.quick-link-row a:hover {
+  color: #fff;
+}
+
+.quick-link-fav {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.quick-link-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.quick-link-row a:hover {
-  color: #fff;
-  text-decoration: underline;
+.quick-link-del {
+  position: absolute;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.quick-link-row:hover .quick-link-del,
+.quick-link-row:focus-within .quick-link-del {
+  opacity: 1;
+}
+
+.quick-link-del:hover {
+  background: rgba(244, 63, 94, 0.4);
+  color: #ffe4e6;
 }
 
 .quick-link-empty {
+  grid-column: 1 / -1;
   font-size: 0.8rem;
   color: var(--text-muted);
   padding: 8px 2px;
@@ -1331,6 +1380,12 @@ body.is-editing-layout .widget-resize-handle {
   grid-template-columns: 1fr 1.3fr auto;
   gap: 8px;
   margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.quick-link-form[hidden] {
+  display: none;
 }
 
 .quick-link-add {

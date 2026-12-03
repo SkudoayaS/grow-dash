@@ -237,9 +237,10 @@
           <article class="glass-card tool-widget-card">
             <div class="card-header compact">
               <p class="card-kicker">クイックリンク集</p>
+              <button type="button" class="text-link" id="toggleQuickLinkFormBtn">＋ 追加</button>
             </div>
             <ul class="quick-links-list" id="quickLinksList"></ul>
-            <form class="quick-link-form" id="quickLinkForm">
+            <form class="quick-link-form" id="quickLinkForm" hidden>
               <input type="text" id="quickLinkTitle" class="text-input" placeholder="名前" required />
               <input type="text" id="quickLinkUrl" class="text-input" placeholder="https://..." required />
               <button type="submit" class="cta-white quick-link-add">追加</button>

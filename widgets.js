@@ -756,28 +756,48 @@ const WidgetManager = (() => {
     }
   }
 
+  function getFaviconUrl(rawUrl) {
+    try {
+      const host = new URL(rawUrl).hostname;
+      return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`;
+    } catch {
+      return "";
+    }
+  }
+
   function initQuickLinksWidget() {
     const listEl = document.getElementById("quickLinksList");
     const form = document.getElementById("quickLinkForm");
+    const toggleBtn = document.getElementById("toggleQuickLinkFormBtn");
     const titleInput = document.getElementById("quickLinkTitle");
     const urlInput = document.getElementById("quickLinkUrl");
     if (!listEl || !form) return;
 
     let links = loadLinks();
 
+    toggleBtn?.addEventListener("click", () => {
+      form.hidden = !form.hidden;
+      toggleBtn.textContent = form.hidden ? "＋ 追加" : "閉じる";
+      if (!form.hidden) titleInput?.focus();
+    });
+
     function renderLinks() {
       if (!links.length) {
-        listEl.innerHTML = `<li class="quick-link-empty">リンクがまだありません。下から追加できます。</li>`;
+        listEl.innerHTML = `<li class="quick-link-empty">リンクがありません。右上の「＋ 追加」から登録できます。</li>`;
         return;
       }
       listEl.innerHTML = links
-        .map(
-          (l, idx) => `
+        .map((l, idx) => {
+          const fav = getFaviconUrl(l.url);
+          return `
           <li class="quick-link-row">
-            <a href="${escapeAttr(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.title)}</a>
-            <button type="button" class="widget-mini-btn is-danger" data-del-link="${idx}" aria-label="削除">✕</button>
-          </li>`
-        )
+            <a href="${escapeAttr(l.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(l.title)} (${escapeAttr(l.url)})">
+              ${fav ? `<img class="quick-link-fav" src="${escapeAttr(fav)}" alt="" loading="lazy" onerror="this.style.display='none'" />` : ""}
+              <span class="quick-link-label">${escapeHtml(l.title)}</span>
+            </a>
+            <button type="button" class="quick-link-del" data-del-link="${idx}" aria-label="削除" title="削除">✕</button>
+          </li>`;
+        })
         .join("");
     }
 
@@ -800,6 +820,7 @@ const WidgetManager = (() => {
       titleInput.value = "";
       urlInput.value = "";
       renderLinks();
+      titleInput.focus();
     });
 
     renderLinks();

@@ -2,6 +2,7 @@
 const WidgetManager = (() => {
   const LAYOUT_KEY = "growdash_layout_v1";
   const DASHBOARDS_KEY = "growdash_dashboards_v1";
+  const PIN_HASH_KEY = "growdash_pin_hash_v1";
   const MEMO_KEY = "growdash_widget_memo_v1";
   const LINKS_KEY = "growdash_widget_links_v1";
 
@@ -89,6 +90,45 @@ const WidgetManager = (() => {
   let draggingId = null;
   let draggingDashId = null;
   let dashModalMode = { type: "create", targetId: null };
+  let unlockedDashIds = new Set();
+
+  function getSavedPinHash() {
+    try {
+      return localStorage.getItem(PIN_HASH_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function hasPin() {
+    return Boolean(getSavedPinHash());
+  }
+
+  async function hashPin(pin) {
+    const text = `growdash-pin:${pin}`;
+    if (window.crypto?.subtle) {
+      const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    }
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `fnv-${(h >>> 0).toString(16)}`;
+  }
+
+  async function verifyPin(pin) {
+    const saved = getSavedPinHash();
+    if (!saved) return false;
+    return (await hashPin(pin)) === saved;
+  }
+
+  function isDashboardLocked(dash) {
+    return Boolean(dash && dash.locked && hasPin() && !unlockedDashIds.has(dash.id));
+  }
 
   function getDef(id) {
     return REGISTRY.find((r) => r.id === id);
@@ -140,6 +180,7 @@ const WidgetManager = (() => {
           const dashboards = parsed.dashboards.map((d, idx) => ({
             id: d.id || `dash-${idx + 1}`,
             name: String(d.name || `ダッシュボード ${idx + 1}`).trim() || `ダッシュボード ${idx + 1}`,
+            locked: Boolean(d.locked),
             layout: normalizeLayout(d.layout),
           }));
           const activeExists = dashboards.some((d) => d.id === parsed.activeId);
@@ -163,7 +204,7 @@ const WidgetManager = (() => {
     }
     return {
       activeId: "dash-main",
-      dashboards: [{ id: "dash-main", name: "メインダッシュボード", layout: initialLayout }],
+      dashboards: [{ id: "dash-main", name: "メインダッシュボード", locked: false, layout: initialLayout }],
     };
   }
 
@@ -197,7 +238,7 @@ const WidgetManager = (() => {
           <div class="nav-dash-row ${isActive ? "is-active" : ""}" data-dash-id="${escapeAttr(d.id)}" draggable="true">
             <button type="button" class="nav-item ${isActive ? "is-active" : ""}" data-select-dash="${escapeAttr(d.id)}" title="ドラッグで並び替え / ダブルクリックで名前変更">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-              <span class="nav-dash-name">${escapeHtml(d.name)}</span>
+              <span class="nav-dash-name">${d.locked && hasPin() ? "🔒 " : ""}${escapeHtml(d.name)}</span>
             </button>
             <div class="nav-dash-actions">
               <button type="button" class="nav-mini-btn" data-rename-dash="${escapeAttr(d.id)}" title="名前を変更" aria-label="名前を変更">✎</button>
@@ -211,8 +252,21 @@ const WidgetManager = (() => {
   function switchDashboard(id) {
     const target = store.dashboards.find((d) => d.id === id);
     if (!target) return;
+    if (store.activeId !== target.id) {
+      unlockedDashIds.clear();
+    }
     store.activeId = target.id;
     layout = target.layout;
+    if (isDashboardLocked(target) && isEditMode) {
+      isEditMode = false;
+      document.body.classList.remove("is-editing-layout");
+      const btn = document.getElementById("editLayoutBtn");
+      if (btn) {
+        btn.classList.remove("is-active");
+        const label = btn.querySelector("span");
+        if (label) label.textContent = "レイアウト編集";
+      }
+    }
     saveLayout();
     renderDashboardNav();
     applyLayout();
@@ -258,7 +312,7 @@ const WidgetManager = (() => {
     const newLayout = copyCurrent
       ? layout.map((item) => ({ ...item }))
       : createDefaultLayout(true);
-    store.dashboards.push({ id, name, layout: newLayout });
+    store.dashboards.push({ id, name, locked: false, layout: newLayout });
     switchDashboard(id);
     notify(`「${name}」を作成しました${copyCurrent ? "" : "（ウィジェットから項目を追加できます）"}`);
   }
@@ -463,6 +517,77 @@ const WidgetManager = (() => {
     }
   }
 
+  function updateLockView() {
+    const active = getActiveDashboard();
+    const locked = isDashboardLocked(active);
+    document.body.classList.toggle("is-dash-locked", locked);
+
+    const screen = document.getElementById("pinLockScreen");
+    const titleEl = document.getElementById("pinLockDashTitle");
+    const inputEl = document.getElementById("pinUnlockInput");
+    const errEl = document.getElementById("pinUnlockError");
+    if (!screen) return;
+
+    screen.hidden = !locked;
+    if (locked && active) {
+      if (titleEl) titleEl.textContent = `「${active.name}」はロックされています`;
+      if (errEl) errEl.hidden = true;
+      if (inputEl) {
+        inputEl.value = "";
+        setTimeout(() => inputEl.focus(), 0);
+      }
+    }
+  }
+
+  function openSettingsModal() {
+    renderSettingsModal();
+    document.getElementById("settingsModal").hidden = false;
+  }
+
+  function closeSettingsModal() {
+    document.getElementById("settingsModal").hidden = true;
+  }
+
+  function renderSettingsModal() {
+    const configured = hasPin();
+    const badge = document.getElementById("pinStatusBadge");
+    if (badge) {
+      badge.textContent = configured ? "PIN設定済み" : "未設定";
+      badge.classList.toggle("is-live", configured);
+    }
+    const curWrap = document.getElementById("currentPinWrap");
+    const clearBtn = document.getElementById("clearPinBtn");
+    const relockBtn = document.getElementById("relockNowBtn");
+    if (curWrap) curWrap.hidden = !configured;
+    if (clearBtn) clearBtn.hidden = !configured;
+    if (relockBtn) relockBtn.hidden = !(configured && unlockedDashIds.size > 0);
+
+    ["currentPinInput", "newPinInput", "confirmPinInput"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+
+    const lockList = document.getElementById("dashboardLockList");
+    if (!lockList) return;
+    lockList.innerHTML = store.dashboards
+      .map(
+        (d) => `
+        <li class="widget-lib-item">
+          <div class="widget-lib-info">
+            <div class="widget-lib-head">
+              <strong>${d.locked ? "🔒 " : ""}${escapeHtml(d.name)}</strong>
+              <span class="widget-cat-tag">${d.locked ? "鍵あり" : "鍵なし"}</span>
+            </div>
+            <p>${d.locked ? "選択時にPIN入力が必要です" : "PINなしで開けます"}</p>
+          </div>
+          <button type="button" class="widget-lib-btn ${d.locked ? "is-on" : ""}" data-toggle-dash-lock="${escapeAttr(d.id)}">
+            ${d.locked ? "鍵を外す" : "鍵をつける"}
+          </button>
+        </li>`
+      )
+      .join("");
+  }
+
   function applyLayout() {
     const canvas = document.getElementById("widgetCanvas");
     const pool = document.getElementById("widgetPool");
@@ -491,11 +616,14 @@ const WidgetManager = (() => {
       }
     });
 
-    const hasGsc = layout.some((item) => item.visible && item.id.startsWith("gsc-"));
+    const active = getActiveDashboard();
+    const locked = isDashboardLocked(active);
+    const hasGsc = !locked && layout.some((item) => item.visible && item.id.startsWith("gsc-"));
     document.body.classList.toggle("has-gsc-widgets", hasGsc);
 
     const emptyNotice = document.getElementById("emptyCanvasNotice");
-    if (emptyNotice) emptyNotice.hidden = visibleCount > 0;
+    if (emptyNotice) emptyNotice.hidden = locked || visibleCount > 0;
+    updateLockView();
     renderLibraryModal();
   }
 
@@ -766,6 +894,114 @@ const WidgetManager = (() => {
       navList.querySelectorAll(".nav-dash-row.is-dragging, .nav-dash-row.is-drag-over").forEach((n) => {
         n.classList.remove("is-dragging", "is-drag-over");
       });
+    });
+
+    document.getElementById("openSettingsBtn")?.addEventListener("click", openSettingsModal);
+    document.getElementById("closeSettingsModalBtn")?.addEventListener("click", closeSettingsModal);
+    document.getElementById("settingsModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "settingsModal") closeSettingsModal();
+    });
+
+    document.getElementById("pinSetupForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const currentPin = document.getElementById("currentPinInput").value.trim();
+      const newPin = document.getElementById("newPinInput").value.trim();
+      const confirmPin = document.getElementById("confirmPinInput").value.trim();
+
+      if (hasPin()) {
+        if (!currentPin || !(await verifyPin(currentPin))) {
+          notify("現在のPINが正しくありません");
+          return;
+        }
+      }
+      if (newPin.length < 4 || newPin.length > 12) {
+        notify("PINは4〜12文字で入力してください");
+        return;
+      }
+      if (newPin !== confirmPin) {
+        notify("確認用PINが一致しません");
+        return;
+      }
+
+      const hashed = await hashPin(newPin);
+      localStorage.setItem(PIN_HASH_KEY, hashed);
+      renderSettingsModal();
+      renderDashboardNav();
+      applyLayout();
+      notify("PINを保存しました");
+    });
+
+    document.getElementById("clearPinBtn")?.addEventListener("click", async () => {
+      const currentPin = document.getElementById("currentPinInput").value.trim();
+      if (!currentPin || !(await verifyPin(currentPin))) {
+        notify("PINを削除するには「現在のPIN」を入力してください");
+        document.getElementById("currentPinInput")?.focus();
+        return;
+      }
+      localStorage.removeItem(PIN_HASH_KEY);
+      store.dashboards.forEach((d) => {
+        d.locked = false;
+      });
+      unlockedDashIds.clear();
+      saveLayout();
+      renderSettingsModal();
+      renderDashboardNav();
+      applyLayout();
+      notify("PINを削除し、全ダッシュボードの鍵を解除しました");
+    });
+
+    document.getElementById("relockNowBtn")?.addEventListener("click", () => {
+      unlockedDashIds.clear();
+      renderSettingsModal();
+      applyLayout();
+      closeSettingsModal();
+      notify("鍵付きダッシュボードを再ロックしました");
+    });
+
+    document.getElementById("dashboardLockList")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-toggle-dash-lock]");
+      if (!btn) return;
+      const target = store.dashboards.find((d) => d.id === btn.dataset.toggleDashLock);
+      if (!target) return;
+      if (!target.locked && !hasPin()) {
+        notify("先に上のフォームからPINを設定してください");
+        document.getElementById("newPinInput")?.focus();
+        return;
+      }
+      if (target.locked && isDashboardLocked(target)) {
+        const currentPin = document.getElementById("currentPinInput").value.trim();
+        if (!currentPin || !(await verifyPin(currentPin))) {
+          notify("鍵を外すには上の「現在のPIN」を入力してください");
+          document.getElementById("currentPinInput")?.focus();
+          return;
+        }
+      }
+      target.locked = !target.locked;
+      if (target.locked) unlockedDashIds.delete(target.id);
+      saveLayout();
+      renderSettingsModal();
+      renderDashboardNav();
+      applyLayout();
+      notify(`「${target.name}」の鍵を${target.locked ? "ON" : "OFF"}にしました`);
+    });
+
+    document.getElementById("pinUnlockForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inputEl = document.getElementById("pinUnlockInput");
+      const errEl = document.getElementById("pinUnlockError");
+      const active = getActiveDashboard();
+      if (!active) return;
+
+      const ok = await verifyPin(inputEl.value.trim());
+      if (!ok) {
+        if (errEl) errEl.hidden = false;
+        inputEl.select();
+        return;
+      }
+      unlockedDashIds.add(active.id);
+      if (errEl) errEl.hidden = true;
+      applyLayout();
+      notify(`「${active.name}」のロックを解除しました`);
     });
 
     document.getElementById("editLayoutBtn")?.addEventListener("click", () => setEditMode(!isEditMode));

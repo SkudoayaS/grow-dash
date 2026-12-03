@@ -2060,6 +2060,35 @@ body.is-dash-locked #renameCurrentDashBtn {
   color: #facc15;
 }
 
+.video-tile-cats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.video-cat-quick-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px dashed var(--border-glow);
+  background: rgba(139, 92, 246, 0.14);
+  color: #ddd6fe;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.video-cat-quick-btn:hover {
+  background: rgba(124, 58, 237, 0.45);
+  color: #fff;
+}
+
 .video-uncat-tag {
   font-size: 0.68rem;
   color: var(--text-muted);

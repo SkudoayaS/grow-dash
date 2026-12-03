@@ -1790,6 +1790,87 @@ body.is-dash-locked #renameCurrentDashBtn {
   cursor: pointer;
 }
 
+.video-folder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.video-folder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.video-folder-tab {
+  padding: 6px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.video-folder-tab:hover {
+  color: var(--text-primary);
+  border-color: var(--border-glow);
+}
+
+.video-folder-tab.is-active {
+  color: #fff;
+  background: linear-gradient(90deg, #7c3aed, #5b21b6);
+  border-color: rgba(196, 181, 253, 0.45);
+}
+
+.video-folder-tab.is-deleted-tab.is-active {
+  background: linear-gradient(90deg, #be123c, #881337);
+  border-color: rgba(253, 164, 175, 0.5);
+}
+
+.video-folder-chip-wrap {
+  border-radius: 10px;
+}
+
+.video-folder-chip-wrap .video-folder-tab {
+  border: none;
+  background: transparent;
+  padding-right: 6px;
+}
+
+.video-tile.is-in-deleted {
+  border-color: rgba(251, 113, 133, 0.35);
+}
+
+.video-tile.is-in-deleted .video-tile-thumb img {
+  filter: grayscale(0.55) brightness(0.75);
+}
+
+.video-folder-move-select {
+  max-width: 128px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(18, 14, 42, 0.9);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.video-folder-move-select:focus {
+  outline: none;
+  border-color: var(--accent-purple);
+}
+
 .video-cat-row {
   display: flex;
   align-items: center;
@@ -2451,6 +2532,7 @@ body.is-dash-locked #renameCurrentDashBtn {
     padding: 11px 16px;
   }
 
+  .video-folder-row,
   .video-cat-row {
     flex-direction: column;
     align-items: stretch;

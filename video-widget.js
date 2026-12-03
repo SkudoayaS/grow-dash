@@ -2,10 +2,17 @@
 const VideoWidget = (() => {
   const STORAGE_KEY = "growdash_widget_videos_v1";
   const CATEGORIES_KEY = "growdash_widget_video_cats_v1";
+  const FOLDERS_KEY = "growdash_widget_video_folders_v1";
   const DEFAULT_CATEGORIES = ["参考", "競合", "企画ネタ"];
+  const SYSTEM_FOLDERS = [
+    { id: "main", name: "メイン", icon: "📁", system: true },
+    { id: "deleted", name: "削除済み動画", icon: "🗑", system: true },
+  ];
 
   let videos = [];
   let categories = [];
+  let customFolders = [];
+  let activeFolder = "main";
   let activeCategory = "all";
   let onlyFavorites = false;
   let sortBy = "newest";
@@ -20,6 +27,7 @@ const VideoWidget = (() => {
         if (Array.isArray(parsed)) {
           return parsed.map((v) => ({
             ...v,
+            folder: v.folder || "main",
             category: v.category ?? v.tag ?? "",
             favorite: Boolean(v.favorite),
             rating: Math.min(5, Math.max(0, Number(v.rating) || 0)),
@@ -57,6 +65,38 @@ const VideoWidget = (() => {
     } catch {
       // 無視
     }
+  }
+
+  function loadCustomFolders() {
+    try {
+      const raw = localStorage.getItem(FOLDERS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((f) => f && f.id && f.name && f.id !== "main" && f.id !== "deleted");
+        }
+      }
+    } catch {
+      // 無視
+    }
+    return [];
+  }
+
+  function saveCustomFolders() {
+    try {
+      localStorage.setItem(FOLDERS_KEY, JSON.stringify(customFolders));
+    } catch {
+      // 無視
+    }
+  }
+
+  function getAllFolders() {
+    return [SYSTEM_FOLDERS[0], ...customFolders, SYSTEM_FOLDERS[1]];
+  }
+
+  function getFolderName(folderId) {
+    const f = getAllFolders().find((item) => item.id === folderId);
+    return f ? f.name : "メイン";
   }
 
   function saveCategories() {
@@ -219,6 +259,42 @@ const VideoWidget = (() => {
     }
   }
 
+  function renderFolders() {
+    const bar = document.getElementById("videoFolderBar");
+    if (!bar) return;
+
+    const allFolders = getAllFolders();
+    if (activeFolder !== "all" && !allFolders.some((f) => f.id === activeFolder)) {
+      activeFolder = "main";
+    }
+
+    const counts = new Map();
+    videos.forEach((v) => {
+      const fid = v.folder || "main";
+      counts.set(fid, (counts.get(fid) || 0) + 1);
+    });
+
+    const tabs = allFolders.map((f) => {
+      const isActive = activeFolder === f.id;
+      const cnt = counts.get(f.id) || 0;
+      const cls = f.id === "deleted" ? "is-deleted-tab" : "";
+      if (f.system) {
+        return `<button type="button" class="video-folder-tab ${cls} ${isActive ? "is-active" : ""}" data-video-folder="${escapeHtml(f.id)}">${f.icon} ${escapeHtml(f.name)} (${cnt})</button>`;
+      }
+      return `
+        <span class="video-cat-chip-wrap video-folder-chip-wrap ${isActive ? "is-active" : ""}">
+          <button type="button" class="video-folder-tab ${isActive ? "is-active" : ""}" data-video-folder="${escapeHtml(f.id)}">📁 ${escapeHtml(f.name)} (${cnt})</button>
+          <button type="button" class="video-cat-del-btn" data-del-folder="${escapeHtml(f.id)}" title="フォルダを削除（中の動画はメインへ戻ります）" aria-label="フォルダを削除">×</button>
+        </span>`;
+    });
+
+    tabs.push(
+      `<button type="button" class="video-folder-tab ${activeFolder === "all" ? "is-active" : ""}" data-video-folder="all">すべて (${videos.length})</button>`
+    );
+
+    bar.innerHTML = tabs.join("");
+  }
+
   function renderCategories() {
     const bar = document.getElementById("videoTagBar");
     if (!bar) return;
@@ -227,14 +303,15 @@ const VideoWidget = (() => {
       activeCategory = "all";
     }
 
+    const folderVideos = activeFolder === "all" ? videos : videos.filter((v) => (v.folder || "main") === activeFolder);
     const counts = new Map();
-    videos.forEach((v) => {
+    folderVideos.forEach((v) => {
       const k = v.category || "__none__";
       counts.set(k, (counts.get(k) || 0) + 1);
     });
 
     const chips = [
-      `<button type="button" class="video-tag-chip ${activeCategory === "all" ? "is-active" : ""}" data-video-cat="all">すべて (${videos.length})</button>`,
+      `<button type="button" class="video-tag-chip ${activeCategory === "all" ? "is-active" : ""}" data-video-cat="all">すべて (${folderVideos.length})</button>`,
       ...categories.map(
         (c) => `
         <span class="video-cat-chip-wrap ${activeCategory === c ? "is-active" : ""}">
@@ -293,6 +370,7 @@ const VideoWidget = (() => {
 
     const q = searchQuery.toLowerCase();
     const filtered = videos.filter((v) => {
+      if (activeFolder !== "all" && (v.folder || "main") !== activeFolder) return false;
       if (onlyFavorites && !v.favorite) return false;
       if (activeCategory === "__none__" && v.category) return false;
       if (activeCategory !== "all" && activeCategory !== "__none__" && v.category !== activeCategory) return false;
@@ -309,20 +387,30 @@ const VideoWidget = (() => {
     if (countEl) countEl.textContent = `${sorted.length}件`;
 
     if (!sorted.length) {
-      grid.innerHTML = `<div class="video-empty-state">${
-        videos.length
-          ? "条件に一致する動画がありません。"
-          : "まだ動画が登録されていません。上の入力欄に動画URLを貼り付けて追加してください。"
-      }</div>`;
+      const emptyMsg =
+        activeFolder === "deleted"
+          ? "削除済み動画フォルダは空です。リンク切れになった動画は「🚫」ボタンでここへ移動できます。"
+          : videos.length
+            ? "このフォルダ／条件に一致する動画がありません。"
+            : "まだ動画が登録されていません。上の入力欄に動画URLを貼り付けて追加してください。";
+      grid.innerHTML = `<div class="video-empty-state">${emptyMsg}</div>`;
       return;
     }
 
+    const allFolders = getAllFolders();
     grid.innerHTML = sorted
       .map((v) => {
         const hasThumb = Boolean(v.thumb);
         const viewsText = formatViews(v.views);
+        const isDeletedFolder = (v.folder || "main") === "deleted";
+        const folderOptions = allFolders
+          .map(
+            (f) =>
+              `<option value="${escapeHtml(f.id)}" ${(v.folder || "main") === f.id ? "selected" : ""}>${f.icon || "📁"} ${escapeHtml(f.name)}</option>`
+          )
+          .join("");
         return `
-          <article class="video-tile" data-video-id="${escapeHtml(v.id)}">
+          <article class="video-tile ${isDeletedFolder ? "is-in-deleted" : ""}" data-video-id="${escapeHtml(v.id)}">
             <div class="video-tile-thumb-wrap">
               <a class="video-tile-thumb" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" title="動画を開く">
                 ${
@@ -345,14 +433,19 @@ const VideoWidget = (() => {
                   ${escapeHtml(v.title)}
                 </a>
                 <div class="video-tile-actions">
+                  ${
+                    isDeletedFolder
+                      ? `<button type="button" class="widget-mini-btn" data-move-deleted="${escapeHtml(v.id)}" title="メインフォルダに戻す" aria-label="メインフォルダに戻す">↩</button>`
+                      : `<button type="button" class="widget-mini-btn" data-move-deleted="${escapeHtml(v.id)}" title="削除済み動画フォルダへ移動" aria-label="削除済み動画フォルダへ移動">🚫</button>`
+                  }
                   <button type="button" class="widget-mini-btn" data-edit-video="${escapeHtml(v.id)}" title="編集" aria-label="編集">✎</button>
-                  <button type="button" class="widget-mini-btn is-danger" data-del-video="${escapeHtml(v.id)}" title="削除" aria-label="削除">✕</button>
+                  <button type="button" class="widget-mini-btn is-danger" data-del-video="${escapeHtml(v.id)}" title="完全に削除" aria-label="完全に削除">✕</button>
                 </div>
               </div>
               <div class="video-star-row" aria-label="星評価">${renderStars(v.id, v.rating || 0)}</div>
               <div class="video-tile-meta">
                 ${v.category ? `<span class="widget-cat-tag">${escapeHtml(v.category)}</span>` : `<span class="video-uncat-tag">未分類</span>`}
-                <span class="video-tile-date">${escapeHtml(v.addedAt || "")}</span>
+                <select class="video-folder-move-select" data-folder-select="${escapeHtml(v.id)}" aria-label="フォルダ移動">${folderOptions}</select>
               </div>
             </div>
           </article>`;
@@ -361,6 +454,7 @@ const VideoWidget = (() => {
   }
 
   function renderAll() {
+    renderFolders();
     renderCategories();
     renderGrid();
   }
@@ -418,6 +512,7 @@ const VideoWidget = (() => {
         id: `vid-${Date.now().toString(36)}`,
         url: info.url,
         title,
+        folder: "main",
         category: "",
         views: 0,
         rating: 0,
@@ -438,6 +533,7 @@ const VideoWidget = (() => {
   function init() {
     videos = loadVideos();
     categories = loadCategories();
+    customFolders = loadCustomFolders();
     handleIncomingVideoParam();
     renderAll();
 
@@ -447,6 +543,8 @@ const VideoWidget = (() => {
     const searchInput = document.getElementById("videoSearchInput");
     const sortSelect = document.getElementById("videoSortSelect");
     const favFilterBtn = document.getElementById("videoFavFilterBtn");
+    const folderBar = document.getElementById("videoFolderBar");
+    const folderAddForm = document.getElementById("videoFolderAddForm");
     const tagBar = document.getElementById("videoTagBar");
     const catAddForm = document.getElementById("videoCatAddForm");
     const grid = document.getElementById("videoTileGrid");
@@ -497,10 +595,12 @@ const VideoWidget = (() => {
           }
         } else {
           const today = new Date().toISOString().slice(0, 10);
+          const targetFolder = activeFolder !== "all" && activeFolder !== "deleted" ? activeFolder : "main";
           videos.unshift({
             id: `vid-${Date.now().toString(36)}`,
             url: info.url,
             title,
+            folder: targetFolder,
             category,
             views,
             rating,
@@ -677,6 +777,7 @@ const VideoWidget = (() => {
                 id: `vid-${Date.now().toString(36)}-${i + idx}`,
                 url: info.url,
                 title: meta.title,
+                folder: activeFolder !== "all" && activeFolder !== "deleted" ? activeFolder : "main",
                 category,
                 views: 0,
                 rating,
@@ -724,6 +825,46 @@ const VideoWidget = (() => {
       renderGrid();
     });
 
+    folderAddForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("videoNewFolderInput");
+      const name = input.value.trim();
+      if (!name) return;
+      if (getAllFolders().some((f) => f.name === name)) {
+        notify(`フォルダ「${name}」はすでに存在します`);
+        return;
+      }
+      const id = `fld-${Date.now().toString(36)}`;
+      customFolders.push({ id, name, icon: "📁", system: false });
+      saveCustomFolders();
+      input.value = "";
+      activeFolder = id;
+      renderAll();
+      notify(`フォルダ「${name}」を追加しました`);
+    });
+
+    folderBar?.addEventListener("click", (e) => {
+      const delBtn = e.target.closest("[data-del-folder]");
+      if (delBtn) {
+        const fid = delBtn.dataset.delFolder;
+        const target = customFolders.find((f) => f.id === fid);
+        customFolders = customFolders.filter((f) => f.id !== fid);
+        videos.forEach((v) => {
+          if (v.folder === fid) v.folder = "main";
+        });
+        if (activeFolder === fid) activeFolder = "main";
+        saveCustomFolders();
+        saveVideos();
+        renderAll();
+        if (target) notify(`フォルダ「${target.name}」を削除しました（中の動画はメインへ移動）`);
+        return;
+      }
+      const tab = e.target.closest("[data-video-folder]");
+      if (!tab) return;
+      activeFolder = tab.dataset.videoFolder;
+      renderAll();
+    });
+
     catAddForm?.addEventListener("submit", (e) => {
       e.preventDefault();
       const input = document.getElementById("videoNewCatInput");
@@ -762,7 +903,34 @@ const VideoWidget = (() => {
       renderAll();
     });
 
+    grid?.addEventListener("change", (e) => {
+      const sel = e.target.closest("[data-folder-select]");
+      if (!sel) return;
+      const target = videos.find((v) => v.id === sel.dataset.folderSelect);
+      if (!target) return;
+      target.folder = sel.value || "main";
+      saveVideos();
+      renderAll();
+      notify(`「${target.title}」を「${getFolderName(target.folder)}」へ移動しました`);
+    });
+
     grid?.addEventListener("click", (e) => {
+      const moveDelBtn = e.target.closest("[data-move-deleted]");
+      if (moveDelBtn) {
+        const target = videos.find((v) => v.id === moveDelBtn.dataset.moveDeleted);
+        if (target) {
+          const toDeleted = (target.folder || "main") !== "deleted";
+          target.folder = toDeleted ? "deleted" : "main";
+          saveVideos();
+          renderAll();
+          notify(
+            toDeleted
+              ? `「${target.title}」を「削除済み動画」フォルダへ移動しました`
+              : `「${target.title}」を「メイン」フォルダへ戻しました`
+          );
+        }
+        return;
+      }
       const favBtn = e.target.closest("[data-fav-video]");
       if (favBtn) {
         const target = videos.find((v) => v.id === favBtn.dataset.favVideo);

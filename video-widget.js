@@ -1,9 +1,14 @@
-// 動画管理ウィジェット（URLからサムネイル自動抽出・タイル表示・検索/タグフィルタ）
+// 動画管理ウィジェット（URLサムネイル自動抽出・お気に入り・星評価・カテゴリー管理・再生数ソート）
 const VideoWidget = (() => {
   const STORAGE_KEY = "growdash_widget_videos_v1";
+  const CATEGORIES_KEY = "growdash_widget_video_cats_v1";
+  const DEFAULT_CATEGORIES = ["参考", "競合", "企画ネタ"];
 
   let videos = [];
-  let activeTag = "all";
+  let categories = [];
+  let activeCategory = "all";
+  let onlyFavorites = false;
+  let sortBy = "newest";
   let searchQuery = "";
   let editingId = null;
 
@@ -12,7 +17,15 @@ const VideoWidget = (() => {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.map((v) => ({
+            ...v,
+            category: v.category ?? v.tag ?? "",
+            favorite: Boolean(v.favorite),
+            rating: Math.min(5, Math.max(0, Number(v.rating) || 0)),
+            views: Math.max(0, Number(v.views) || 0),
+          }));
+        }
       }
     } catch {
       // 無視
@@ -20,9 +33,35 @@ const VideoWidget = (() => {
     return [];
   }
 
+  function loadCategories() {
+    let list = [...DEFAULT_CATEGORIES];
+    try {
+      const raw = localStorage.getItem(CATEGORIES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) list = parsed.filter((c) => typeof c === "string" && c.trim());
+      }
+    } catch {
+      // 無視
+    }
+    // 動画に設定済みのカテゴリーを補完
+    videos.forEach((v) => {
+      if (v.category && !list.includes(v.category)) list.push(v.category);
+    });
+    return list;
+  }
+
   function saveVideos() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(videos));
+    } catch {
+      // 無視
+    }
+  }
+
+  function saveCategories() {
+    try {
+      localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories));
     } catch {
       // 無視
     }
@@ -36,7 +75,13 @@ const VideoWidget = (() => {
     return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  // YouTube / Vimeo / Dailymotion などのURLからサムネイル候補を即座に抽出
+  function formatViews(num) {
+    const n = Number(num) || 0;
+    if (n <= 0) return "";
+    if (n >= 10000) return `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)}万回`;
+    return `${n.toLocaleString("ja-JP")}回`;
+  }
+
   function parseVideoUrl(rawUrl) {
     let urlStr = rawUrl.trim();
     if (!/^https?:\/\//i.test(urlStr)) urlStr = `https://${urlStr}`;
@@ -53,7 +98,6 @@ const VideoWidget = (() => {
     let thumb = "";
     let fallbackTitle = host;
 
-    // YouTube (watch, youtu.be, shorts, embed, live)
     let ytId = "";
     if (host === "youtu.be") {
       ytId = parsed.pathname.split("/").filter(Boolean)[0] || "";
@@ -71,7 +115,6 @@ const VideoWidget = (() => {
       fallbackTitle = `YouTube (${ytId})`;
     }
 
-    // Dailymotion
     if (!thumb && (host === "dailymotion.com" || host === "dai.ly")) {
       const m = parsed.pathname.match(/\/(?:video\/)?([a-zA-Z0-9]+)/);
       if (m) {
@@ -81,25 +124,13 @@ const VideoWidget = (() => {
       }
     }
 
-    // Vimeo
-    if (host.endsWith("vimeo.com")) {
-      provider = "Vimeo";
-    }
-
-    // Niconico
-    if (host.endsWith("nicovideo.jp") || host === "nico.ms") {
-      provider = "ニコニコ動画";
-    }
-
-    // TikTok
-    if (host.endsWith("tiktok.com")) {
-      provider = "TikTok";
-    }
+    if (host.endsWith("vimeo.com")) provider = "Vimeo";
+    if (host.endsWith("nicovideo.jp") || host === "nico.ms") provider = "ニコニコ動画";
+    if (host.endsWith("tiktok.com")) provider = "TikTok";
 
     return { url: urlStr, provider, thumb, fallbackTitle };
   }
 
-  // oEmbed (noembed.com / Vimeo) からタイトルとサムネイルを自動取得
   async function fetchVideoMetadata(info) {
     let title = "";
     let thumb = info.thumb;
@@ -121,57 +152,113 @@ const VideoWidget = (() => {
         }
       }
     } catch {
-      // ネットワーク・CORS不可サイトはフォールバック
+      // フォールバック
     }
 
-    return {
-      title: title || info.fallbackTitle,
-      thumb,
-      provider,
-    };
+    return { title: title || info.fallbackTitle, thumb, provider };
   }
 
-  function renderTags() {
+  function renderCategorySelect(selected = "") {
+    const sel = document.getElementById("videoCategorySelect");
+    if (!sel) return;
+    const currentVal = selected || sel.value || "";
+    sel.innerHTML =
+      `<option value="">カテゴリー未設定</option>` +
+      categories
+        .map((c) => `<option value="${escapeHtml(c)}" ${c === currentVal ? "selected" : ""}>${escapeHtml(c)}</option>`)
+        .join("");
+  }
+
+  function renderCategories() {
     const bar = document.getElementById("videoTagBar");
     if (!bar) return;
 
-    const tagSet = new Set();
-    videos.forEach((v) => {
-      if (v.tag) tagSet.add(v.tag);
-    });
-    const tags = ["all", ...Array.from(tagSet)];
-    if (!tags.includes(activeTag)) activeTag = "all";
+    if (activeCategory !== "all" && activeCategory !== "__none__" && !categories.includes(activeCategory)) {
+      activeCategory = "all";
+    }
 
-    bar.innerHTML = tags
+    const counts = new Map();
+    videos.forEach((v) => {
+      const k = v.category || "__none__";
+      counts.set(k, (counts.get(k) || 0) + 1);
+    });
+
+    const chips = [
+      `<button type="button" class="video-tag-chip ${activeCategory === "all" ? "is-active" : ""}" data-video-cat="all">すべて (${videos.length})</button>`,
+      ...categories.map(
+        (c) => `
+        <span class="video-cat-chip-wrap ${activeCategory === c ? "is-active" : ""}">
+          <button type="button" class="video-tag-chip ${activeCategory === c ? "is-active" : ""}" data-video-cat="${escapeHtml(c)}">
+            ${escapeHtml(c)} (${counts.get(c) || 0})
+          </button>
+          <button type="button" class="video-cat-del-btn" data-del-cat="${escapeHtml(c)}" title="カテゴリーを削除" aria-label="カテゴリーを削除">×</button>
+        </span>`
+      ),
+    ];
+
+    if ((counts.get("__none__") || 0) > 0) {
+      chips.push(
+        `<button type="button" class="video-tag-chip ${activeCategory === "__none__" ? "is-active" : ""}" data-video-cat="__none__">未分類 (${counts.get("__none__")})</button>`
+      );
+    }
+
+    bar.innerHTML = chips.join("");
+    renderCategorySelect();
+  }
+
+  function renderStars(videoId, rating) {
+    return [1, 2, 3, 4, 5]
       .map(
-        (t) => `
-        <button type="button" class="video-tag-chip ${activeTag === t ? "is-active" : ""}" data-video-tag="${escapeHtml(t)}">
-          ${t === "all" ? `すべて (${videos.length})` : escapeHtml(t)}
-        </button>`
+        (n) => `
+        <button type="button" class="star-btn ${n <= rating ? "is-filled" : ""}" data-rate-video="${escapeHtml(videoId)}" data-rate-val="${n}" title="星${n}評価" aria-label="星${n}">★</button>`
       )
       .join("");
+  }
+
+  function sortVideos(list) {
+    const arr = [...list];
+    if (sortBy === "views-desc") {
+      arr.sort((a, b) => (b.views || 0) - (a.views || 0));
+    } else if (sortBy === "views-asc") {
+      arr.sort((a, b) => (a.views || 0) - (b.views || 0));
+    } else if (sortBy === "rating-desc") {
+      arr.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.views || 0) - (a.views || 0));
+    } else if (sortBy === "fav-first") {
+      arr.sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || (b.rating || 0) - (a.rating || 0));
+    } else if (sortBy === "title-asc") {
+      arr.sort((a, b) => a.title.localeCompare(b.title, "ja"));
+    }
+    return arr;
   }
 
   function renderGrid() {
     const grid = document.getElementById("videoTileGrid");
     const countEl = document.getElementById("videoCountLabel");
+    const favBtn = document.getElementById("videoFavFilterBtn");
+    if (favBtn) {
+      favBtn.classList.toggle("is-active", onlyFavorites);
+      favBtn.textContent = onlyFavorites ? "♥ お気に入りのみ" : "♡ お気に入り";
+    }
     if (!grid) return;
 
     const q = searchQuery.toLowerCase();
     const filtered = videos.filter((v) => {
-      if (activeTag !== "all" && v.tag !== activeTag) return false;
+      if (onlyFavorites && !v.favorite) return false;
+      if (activeCategory === "__none__" && v.category) return false;
+      if (activeCategory !== "all" && activeCategory !== "__none__" && v.category !== activeCategory) return false;
       if (!q) return true;
       return (
         v.title.toLowerCase().includes(q) ||
-        (v.tag || "").toLowerCase().includes(q) ||
+        (v.category || "").toLowerCase().includes(q) ||
         (v.provider || "").toLowerCase().includes(q) ||
         v.url.toLowerCase().includes(q)
       );
     });
 
-    if (countEl) countEl.textContent = `${filtered.length}件`;
+    const sorted = sortVideos(filtered);
+    if (countEl) countEl.textContent = `${sorted.length}件`;
 
-    if (!filtered.length) {
+    if (!sorted.length) {
       grid.innerHTML = `<div class="video-empty-state">${
         videos.length
           ? "条件に一致する動画がありません。"
@@ -180,21 +267,28 @@ const VideoWidget = (() => {
       return;
     }
 
-    grid.innerHTML = filtered
+    grid.innerHTML = sorted
       .map((v) => {
         const hasThumb = Boolean(v.thumb);
+        const viewsText = formatViews(v.views);
         return `
           <article class="video-tile" data-video-id="${escapeHtml(v.id)}">
-            <a class="video-tile-thumb" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" title="動画を開く">
-              ${
-                hasThumb
-                  ? `<img src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.title)}" loading="lazy" onerror="this.remove();this.parentElement.classList.add('is-fallback')" />`
-                  : ""
-              }
-              <span class="video-tile-fallback" aria-hidden="true">▶</span>
-              <span class="video-tile-play" aria-hidden="true">▶</span>
-              <span class="video-tile-provider">${escapeHtml(v.provider || "VIDEO")}</span>
-            </a>
+            <div class="video-tile-thumb-wrap">
+              <a class="video-tile-thumb" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" title="動画を開く">
+                ${
+                  hasThumb
+                    ? `<img src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.title)}" loading="lazy" onerror="this.remove();this.parentElement.classList.add('is-fallback')" />`
+                    : ""
+                }
+                <span class="video-tile-fallback" aria-hidden="true">▶</span>
+                <span class="video-tile-play" aria-hidden="true">▶</span>
+                <span class="video-tile-provider">${escapeHtml(v.provider || "VIDEO")}</span>
+                ${viewsText ? `<span class="video-tile-views">👁 ${viewsText}</span>` : ""}
+              </a>
+              <button type="button" class="video-fav-btn ${v.favorite ? "is-fav" : ""}" data-fav-video="${escapeHtml(v.id)}" title="${v.favorite ? "お気に入り解除" : "お気に入りに追加"}" aria-label="お気に入り">
+                ${v.favorite ? "♥" : "♡"}
+              </button>
+            </div>
             <div class="video-tile-body">
               <div class="video-tile-top">
                 <a class="video-tile-title" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(v.title)}">
@@ -205,8 +299,9 @@ const VideoWidget = (() => {
                   <button type="button" class="widget-mini-btn is-danger" data-del-video="${escapeHtml(v.id)}" title="削除" aria-label="削除">✕</button>
                 </div>
               </div>
+              <div class="video-star-row" aria-label="星評価">${renderStars(v.id, v.rating || 0)}</div>
               <div class="video-tile-meta">
-                ${v.tag ? `<span class="widget-cat-tag">${escapeHtml(v.tag)}</span>` : ""}
+                ${v.category ? `<span class="widget-cat-tag">${escapeHtml(v.category)}</span>` : `<span class="video-uncat-tag">未分類</span>`}
                 <span class="video-tile-date">${escapeHtml(v.addedAt || "")}</span>
               </div>
             </div>
@@ -216,7 +311,7 @@ const VideoWidget = (() => {
   }
 
   function renderAll() {
-    renderTags();
+    renderCategories();
     renderGrid();
   }
 
@@ -224,6 +319,7 @@ const VideoWidget = (() => {
     editingId = null;
     const form = document.getElementById("videoAddForm");
     if (form) form.reset();
+    renderCategorySelect("");
     const submitBtn = document.getElementById("videoSubmitBtn");
     const cancelBtn = document.getElementById("videoCancelEditBtn");
     if (submitBtn) submitBtn.textContent = "追加";
@@ -236,7 +332,9 @@ const VideoWidget = (() => {
     editingId = id;
     document.getElementById("videoUrlInput").value = target.url;
     document.getElementById("videoTitleInput").value = target.title;
-    document.getElementById("videoTagInput").value = target.tag || "";
+    renderCategorySelect(target.category || "");
+    document.getElementById("videoViewsInput").value = target.views ? String(target.views) : "";
+    document.getElementById("videoRatingSelect").value = String(target.rating || 0);
     document.getElementById("videoThumbInput").value = target.thumb || "";
     document.getElementById("videoSubmitBtn").textContent = "更新";
     document.getElementById("videoCancelEditBtn").hidden = false;
@@ -245,20 +343,26 @@ const VideoWidget = (() => {
 
   function init() {
     videos = loadVideos();
+    categories = loadCategories();
     renderAll();
 
     const form = document.getElementById("videoAddForm");
     const submitBtn = document.getElementById("videoSubmitBtn");
     const cancelBtn = document.getElementById("videoCancelEditBtn");
     const searchInput = document.getElementById("videoSearchInput");
+    const sortSelect = document.getElementById("videoSortSelect");
+    const favFilterBtn = document.getElementById("videoFavFilterBtn");
     const tagBar = document.getElementById("videoTagBar");
+    const catAddForm = document.getElementById("videoCatAddForm");
     const grid = document.getElementById("videoTileGrid");
 
     form?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const rawUrl = document.getElementById("videoUrlInput").value.trim();
       const manualTitle = document.getElementById("videoTitleInput").value.trim();
-      const tag = document.getElementById("videoTagInput").value.trim();
+      const category = document.getElementById("videoCategorySelect").value.trim();
+      const views = Math.max(0, Number(document.getElementById("videoViewsInput").value) || 0);
+      const rating = Math.min(5, Math.max(0, Number(document.getElementById("videoRatingSelect").value) || 0));
       const manualThumb = document.getElementById("videoThumbInput").value.trim();
 
       const info = parseVideoUrl(rawUrl);
@@ -289,7 +393,9 @@ const VideoWidget = (() => {
           if (target) {
             target.url = info.url;
             target.title = title;
-            target.tag = tag;
+            target.category = category;
+            target.views = views;
+            target.rating = rating;
             target.thumb = thumb;
             target.provider = provider;
             notify(`「${title}」を更新しました`);
@@ -300,7 +406,10 @@ const VideoWidget = (() => {
             id: `vid-${Date.now().toString(36)}`,
             url: info.url,
             title,
-            tag,
+            category,
+            views,
+            rating,
+            favorite: false,
             thumb,
             provider,
             addedAt: today,
@@ -326,14 +435,76 @@ const VideoWidget = (() => {
       renderGrid();
     });
 
+    sortSelect?.addEventListener("change", (e) => {
+      sortBy = e.target.value;
+      renderGrid();
+    });
+
+    favFilterBtn?.addEventListener("click", () => {
+      onlyFavorites = !onlyFavorites;
+      renderGrid();
+    });
+
+    catAddForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("videoNewCatInput");
+      const name = input.value.trim();
+      if (!name) return;
+      if (categories.includes(name)) {
+        notify(`カテゴリー「${name}」はすでに存在します`);
+        return;
+      }
+      categories.push(name);
+      saveCategories();
+      input.value = "";
+      renderAll();
+      renderCategorySelect(name);
+      notify(`カテゴリー「${name}」を追加しました`);
+    });
+
     tagBar?.addEventListener("click", (e) => {
-      const chip = e.target.closest("[data-video-tag]");
+      const delBtn = e.target.closest("[data-del-cat]");
+      if (delBtn) {
+        const name = delBtn.dataset.delCat;
+        categories = categories.filter((c) => c !== name);
+        videos.forEach((v) => {
+          if (v.category === name) v.category = "";
+        });
+        if (activeCategory === name) activeCategory = "all";
+        saveCategories();
+        saveVideos();
+        renderAll();
+        notify(`カテゴリー「${name}」を削除しました`);
+        return;
+      }
+      const chip = e.target.closest("[data-video-cat]");
       if (!chip) return;
-      activeTag = chip.dataset.videoTag;
+      activeCategory = chip.dataset.videoCat;
       renderAll();
     });
 
     grid?.addEventListener("click", (e) => {
+      const favBtn = e.target.closest("[data-fav-video]");
+      if (favBtn) {
+        const target = videos.find((v) => v.id === favBtn.dataset.favVideo);
+        if (target) {
+          target.favorite = !target.favorite;
+          saveVideos();
+          renderGrid();
+        }
+        return;
+      }
+      const rateBtn = e.target.closest("[data-rate-video]");
+      if (rateBtn) {
+        const target = videos.find((v) => v.id === rateBtn.dataset.rateVideo);
+        const val = Number(rateBtn.dataset.rateVal);
+        if (target) {
+          target.rating = target.rating === val ? 0 : val;
+          saveVideos();
+          renderGrid();
+        }
+        return;
+      }
       const delBtn = e.target.closest("[data-del-video]");
       if (delBtn) {
         const id = delBtn.dataset.delVideo;

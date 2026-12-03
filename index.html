@@ -250,18 +250,40 @@
         <!-- 動画管理（サムネイルタイル）ウィジェット -->
         <div class="widget-item" data-widget-id="video-gallery">
           <article class="glass-card video-gallery-card">
-            <div class="card-header compact">
+            <div class="card-header compact video-header-wrap">
               <div class="video-head-left">
                 <p class="card-kicker">動画ライブラリ</p>
                 <span class="source-badge" id="videoCountLabel">0件</span>
               </div>
-              <input type="search" id="videoSearchInput" class="text-input video-search-input" placeholder="タイトル・タグ・URLを検索..." />
+              <div class="video-toolbar">
+                <button type="button" class="video-fav-filter-btn" id="videoFavFilterBtn" title="お気に入りのみ表示">♡ お気に入り</button>
+                <label class="select-wrap">
+                  <select id="videoSortSelect" aria-label="並び替え">
+                    <option value="newest">新しい順</option>
+                    <option value="views-desc">再生数が多い順</option>
+                    <option value="views-asc">再生数が少ない順</option>
+                    <option value="rating-desc">星評価が高い順</option>
+                    <option value="fav-first">お気に入り優先</option>
+                    <option value="title-asc">タイトル順</option>
+                  </select>
+                </label>
+                <input type="search" id="videoSearchInput" class="text-input video-search-input" placeholder="タイトル・カテゴリー・URLを検索..." />
+              </div>
             </div>
 
             <form class="video-add-form" id="videoAddForm">
-              <input type="url" id="videoUrlInput" class="text-input" placeholder="動画URLを貼り付け（YouTube / Vimeo / ニコニコ 等）" required />
+              <input type="url" id="videoUrlInput" class="text-input" placeholder="動画URLを貼り付け（YouTube / Vimeo 等）" required />
               <input type="text" id="videoTitleInput" class="text-input" placeholder="タイトル（空欄で自動取得）" />
-              <input type="text" id="videoTagInput" class="text-input" placeholder="タグ（例: 参考 / 競合）" />
+              <select id="videoCategorySelect" class="text-input video-select-input" aria-label="カテゴリー"></select>
+              <input type="number" id="videoViewsInput" class="text-input" min="0" step="1" placeholder="再生数（任意）" />
+              <select id="videoRatingSelect" class="text-input video-select-input" aria-label="星評価">
+                <option value="0">星評価なし</option>
+                <option value="5">★★★★★ (5)</option>
+                <option value="4">★★★★☆ (4)</option>
+                <option value="3">★★★☆☆ (3)</option>
+                <option value="2">★★☆☆☆ (2)</option>
+                <option value="1">★☆☆☆☆ (1)</option>
+              </select>
               <input type="url" id="videoThumbInput" class="text-input" placeholder="サムネイルURL（任意・空欄で自動抽出）" />
               <div class="video-form-btns">
                 <button type="submit" class="cta-white" id="videoSubmitBtn">追加</button>
@@ -269,7 +291,13 @@
               </div>
             </form>
 
-            <div class="video-tag-bar" id="videoTagBar" role="group" aria-label="タグ絞り込み"></div>
+            <div class="video-cat-row">
+              <div class="video-tag-bar" id="videoTagBar" role="group" aria-label="カテゴリー絞り込み"></div>
+              <form class="video-cat-add-form" id="videoCatAddForm">
+                <input type="text" id="videoNewCatInput" class="text-input video-cat-input" placeholder="新しいカテゴリー名" maxlength="20" />
+                <button type="submit" class="action-btn-sub video-cat-add-btn">＋ カテゴリー追加</button>
+              </form>
+            </div>
             <div class="video-tile-grid" id="videoTileGrid"></div>
           </article>
         </div>

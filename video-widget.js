@@ -668,6 +668,45 @@ const VideoWidget = (() => {
       }
     });
 
+    // Chrome 拡張機能からのバックグラウンド取得結果を受信
+    window.addEventListener("message", (event) => {
+      if (event.source !== window) return;
+      const msg = event.data;
+      if (!msg) return;
+
+      const btn = document.getElementById("videoRefreshThumbsBtn");
+      if (msg.type === "GROWDASH_THUMB_RESULT") {
+        const target = videos.find((v) => v.id === msg.id);
+        if (target) {
+          let changed = false;
+          if (!target.thumb && msg.thumb) {
+            target.thumb = msg.thumb;
+            changed = true;
+          }
+          const info = parseVideoUrl(target.url);
+          if (msg.title && (!target.title || (info && target.title === info.fallbackTitle) || target.title === target.provider)) {
+            target.title = msg.title;
+            changed = true;
+          }
+          if (changed) {
+            saveVideos();
+            renderAll();
+          }
+        }
+        if (btn) btn.textContent = `ブラウザ取得中... (${msg.done}/${msg.total})`;
+      } else if (msg.type === "GROWDASH_THUMB_DONE") {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "🔄 サムネ再取得";
+        }
+        notify(
+          msg.updated
+            ? `ブラウザから ${msg.updated}件のサムネイル/タイトルを取得しました${msg.skipped ? `（未取得: ${msg.skipped}件）` : ""}`
+            : "ブラウザから取得できるサムネイルが見つかりませんでした"
+        );
+      }
+    });
+
     document.getElementById("videoBulkOpenBtn")?.addEventListener("click", openBulkModal);
     document.getElementById("videoRefreshThumbsBtn")?.addEventListener("click", async () => {
       const targets = videos.filter((v) => !v.thumb || v.title === v.provider || /^https?:\/\//i.test(v.title));
@@ -676,6 +715,24 @@ const VideoWidget = (() => {
         return;
       }
       const btn = document.getElementById("videoRefreshThumbsBtn");
+
+      // Chrome 拡張機能が有効ならバックグラウンドタブで自動取得
+      if (document.documentElement.dataset.growdashExt === "1") {
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = `ブラウザ取得中... (0/${targets.length})`;
+        }
+        notify(`${targets.length}件をバックグラウンドタブで自動取得しています...`);
+        window.postMessage(
+          {
+            type: "GROWDASH_FETCH_THUMBS",
+            items: targets.map((v) => ({ id: v.id, url: v.url })),
+          },
+          window.location.origin
+        );
+        return;
+      }
+
       if (btn) {
         btn.disabled = true;
         btn.textContent = `取得中... (0/${targets.length})`;

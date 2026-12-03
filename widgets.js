@@ -898,6 +898,8 @@ const WidgetManager = (() => {
 
     document.getElementById("openSettingsBtn")?.addEventListener("click", openSettingsModal);
     document.getElementById("closeSettingsModalBtn")?.addEventListener("click", closeSettingsModal);
+    document.getElementById("apiSettingsBtn")?.addEventListener("click", closeSettingsModal);
+    document.getElementById("googleConnectBtn")?.addEventListener("click", closeSettingsModal);
     document.getElementById("settingsModal")?.addEventListener("click", (e) => {
       if (e.target.id === "settingsModal") closeSettingsModal();
     });

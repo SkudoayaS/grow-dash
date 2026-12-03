@@ -674,7 +674,7 @@ const VideoWidget = (() => {
       const msg = event.data;
       if (!msg) return;
 
-      const btn = document.getElementById("videoRefreshThumbsBtn");
+      const extBtn = document.getElementById("videoExtFetchBtn");
       if (msg.type === "GROWDASH_THUMB_RESULT") {
         const target = videos.find((v) => v.id === msg.id);
         if (target) {
@@ -693,11 +693,11 @@ const VideoWidget = (() => {
             renderAll();
           }
         }
-        if (btn) btn.textContent = `ブラウザ取得中... (${msg.done}/${msg.total})`;
+        if (extBtn) extBtn.textContent = `🌐 取得中... (${msg.done}/${msg.total})`;
       } else if (msg.type === "GROWDASH_THUMB_DONE") {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = "🔄 サムネ再取得";
+        if (extBtn) {
+          extBtn.disabled = false;
+          extBtn.textContent = "🌐 ブラウザ自動取得";
         }
         notify(
           msg.updated
@@ -705,6 +705,31 @@ const VideoWidget = (() => {
             : "ブラウザから取得できるサムネイルが見つかりませんでした"
         );
       }
+    });
+
+    document.getElementById("videoExtFetchBtn")?.addEventListener("click", () => {
+      if (document.documentElement.dataset.growdashExt !== "1") {
+        notify("Chrome拡張機能（chrome-extensionフォルダ）を読み込んでページをリロードしてください");
+        return;
+      }
+      const targets = videos.filter((v) => !v.thumb || v.title === v.provider || /^https?:\/\//i.test(v.title));
+      if (!targets.length) {
+        notify("すべての動画にサムネイルが設定済みです");
+        return;
+      }
+      const extBtn = document.getElementById("videoExtFetchBtn");
+      if (extBtn) {
+        extBtn.disabled = true;
+        extBtn.textContent = `🌐 取得中... (0/${targets.length})`;
+      }
+      notify(`${targets.length}件をバックグラウンドタブで自動取得しています...`);
+      window.postMessage(
+        {
+          type: "GROWDASH_FETCH_THUMBS",
+          items: targets.map((v) => ({ id: v.id, url: v.url })),
+        },
+        window.location.origin
+      );
     });
 
     document.getElementById("videoBulkOpenBtn")?.addEventListener("click", openBulkModal);
@@ -715,24 +740,6 @@ const VideoWidget = (() => {
         return;
       }
       const btn = document.getElementById("videoRefreshThumbsBtn");
-
-      // Chrome 拡張機能が有効ならバックグラウンドタブで自動取得
-      if (document.documentElement.dataset.growdashExt === "1") {
-        if (btn) {
-          btn.disabled = true;
-          btn.textContent = `ブラウザ取得中... (0/${targets.length})`;
-        }
-        notify(`${targets.length}件をバックグラウンドタブで自動取得しています...`);
-        window.postMessage(
-          {
-            type: "GROWDASH_FETCH_THUMBS",
-            items: targets.map((v) => ({ id: v.id, url: v.url })),
-          },
-          window.location.origin
-        );
-        return;
-      }
-
       if (btn) {
         btn.disabled = true;
         btn.textContent = `取得中... (0/${targets.length})`;

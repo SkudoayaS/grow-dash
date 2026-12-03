@@ -88,8 +88,16 @@ const CloudSync = (() => {
       if (!silent) notify("先に「GAS設定」でウェブアプリURLを設定してください");
       return false;
     }
-    if (isSyncing) return false;
+    if (isSyncing) {
+      if (!silent) notify("別の同期処理を実行中です。少し待ってから再度お試しください");
+      return false;
+    }
     isSyncing = true;
+    const pushBtn = document.getElementById("cloudPushBtn");
+    if (!silent && pushBtn) {
+      pushBtn.disabled = true;
+      pushBtn.textContent = "☁ 保存中...";
+    }
     try {
       const cfg = GscApi.loadConfig();
       const res = await fetch(cfg.gasUrl.trim(), {
@@ -117,6 +125,10 @@ const CloudSync = (() => {
       return false;
     } finally {
       isSyncing = false;
+      if (pushBtn) {
+        pushBtn.disabled = false;
+        pushBtn.textContent = "☁ 今すぐクラウドへ保存";
+      }
     }
   }
 
@@ -125,8 +137,16 @@ const CloudSync = (() => {
       if (!silent) notify("先に「GAS設定」でウェブアプリURLを設定してください");
       return false;
     }
-    if (isSyncing) return false;
+    if (isSyncing) {
+      if (!silent) notify("別の同期処理を実行中です。少し待ってから再度お試しください");
+      return false;
+    }
     isSyncing = true;
+    const pullBtn = document.getElementById("cloudPullBtn");
+    if (!silent && pullBtn) {
+      pullBtn.disabled = true;
+      pullBtn.textContent = "☁ 読込中...";
+    }
     try {
       const cfg = GscApi.loadConfig();
       const url = new URL(cfg.gasUrl.trim());
@@ -163,6 +183,10 @@ const CloudSync = (() => {
       return false;
     } finally {
       isSyncing = false;
+      if (pullBtn) {
+        pullBtn.disabled = false;
+        pullBtn.textContent = "☁ クラウドから読み込み";
+      }
     }
   }
 

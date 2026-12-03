@@ -14,6 +14,7 @@ const CloudSync = (() => {
   let pushTimer = null;
   let isApplyingRemote = false;
   let isSyncing = false;
+  let blockAutoPush = false;
 
   function notify(msg) {
     if (typeof window.showToast === "function") window.showToast(msg);
@@ -93,6 +94,8 @@ const CloudSync = (() => {
       const cfg = GscApi.loadConfig();
       const res = await fetch(cfg.gasUrl.trim(), {
         method: "POST",
+        redirect: "follow",
+        cache: "no-store",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           action: "sync_save",
@@ -103,6 +106,9 @@ const CloudSync = (() => {
       if (!res.ok) throw new Error(`クラウド保存エラー (${res.status})`);
       const json = await res.json();
       if (json.error) throw new Error(json.error);
+      if (json.mode !== "sync") {
+        throw new Error("GASが旧バージョンです。Code.gsを更新して「新バージョン」で再デプロイしてください");
+      }
       if (json.updatedAt) setMeta(json.updatedAt);
       if (!silent) notify("クラウドへ全データを保存しました");
       return true;
@@ -125,9 +131,10 @@ const CloudSync = (() => {
       const cfg = GscApi.loadConfig();
       const url = new URL(cfg.gasUrl.trim());
       url.searchParams.set("action", "sync_get");
+      url.searchParams.set("_t", String(Date.now()));
       if (cfg.apiToken.trim()) url.searchParams.set("token", cfg.apiToken.trim());
 
-      const res = await fetch(url.toString(), { method: "GET" });
+      const res = await fetch(url.toString(), { method: "GET", redirect: "follow", cache: "no-store" });
       if (!res.ok) throw new Error(`クラウド読込エラー (${res.status})`);
       const json = await res.json();
       if (json.error) throw new Error(json.error);
@@ -176,7 +183,7 @@ const CloudSync = (() => {
   }
 
   function scheduleAutoPush() {
-    if (isApplyingRemote) return;
+    if (isApplyingRemote || blockAutoPush) return;
     if (typeof GscApi === "undefined" || !GscApi.isConfigured()) return;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
@@ -206,6 +213,7 @@ const CloudSync = (() => {
   function init() {
     hookLocalStorage();
     const fromLink = handleIncomingGasSetup();
+    if (fromLink) blockAutoPush = true;
     renderSyncStatus();
 
     document.getElementById("cloudPushBtn")?.addEventListener("click", () => pushToCloud(false));
@@ -215,8 +223,10 @@ const CloudSync = (() => {
         notify("先に「GAS設定」でウェブアプリURLを保存してください");
         return;
       }
-      // コピー前に最新データをクラウドへ保存
-      await pushToCloud(true);
+      // コピー前に最新データを確実にクラウドへ保存（失敗時はエラー表示して中止）
+      const ok = await pushToCloud(false);
+      if (!ok) return;
+
       const cfg = GscApi.loadConfig();
       const base = `${window.location.origin}${window.location.pathname}`;
       const u = new URL(base);
@@ -225,7 +235,7 @@ const CloudSync = (() => {
 
       try {
         await navigator.clipboard.writeText(u.toString());
-        notify("スマホ連携URLをコピーしました！スマホで開くだけで自動同期されます");
+        notify("クラウド保存完了！スマホ連携URLをコピーしました");
       } catch {
         window.prompt("このURLをコピーしてスマホで開いてください", u.toString());
       }
@@ -233,7 +243,11 @@ const CloudSync = (() => {
 
     // 起動時にクラウドの方が新しければ自動取り込み
     if (typeof GscApi !== "undefined" && GscApi.isConfigured()) {
-      pullFromCloud(fromLink, !fromLink);
+      pullFromCloud(fromLink, !fromLink).finally(() => {
+        blockAutoPush = false;
+      });
+    } else {
+      blockAutoPush = false;
     }
   }
 

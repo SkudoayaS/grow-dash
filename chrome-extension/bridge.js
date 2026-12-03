@@ -12,8 +12,8 @@ window.addEventListener("message", (event) => {
 chrome.runtime.onMessage.addListener((msg) => {
   if (!msg) return;
   if (msg.type === "THUMB_ITEM_RESULT") {
-    window.postMessage({ type: "GROWDASH_THUMB_RESULT", ...msg }, window.location.origin);
+    window.postMessage({ ...msg, type: "GROWDASH_THUMB_RESULT" }, window.location.origin);
   } else if (msg.type === "THUMB_BATCH_DONE") {
-    window.postMessage({ type: "GROWDASH_THUMB_DONE", ...msg }, window.location.origin);
+    window.postMessage({ ...msg, type: "GROWDASH_THUMB_DONE" }, window.location.origin);
   }
 });

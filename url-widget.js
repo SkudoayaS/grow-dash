@@ -20,8 +20,7 @@ const UrlWidget = (() => {
   let catSearchQuery = "";
   let catModalItemId = null;
   let editingId = null;
-  let microlinkRateLimited = false;
-  let gasOgpWarned = false;
+  let isExtFetching = false;
 
   function normalizeCats(item) {
     if (Array.isArray(item.categories)) {
@@ -592,59 +591,58 @@ const UrlWidget = (() => {
     if (modal) modal.hidden = true;
   }
 
-  async function refreshMissingThumbnails() {
+  function setExtFetchUI(running, done = 0, total = 0) {
+    const btn = document.getElementById("urlRefreshThumbsBtn");
+    if (!btn) return;
+    btn.disabled = false;
+    btn.classList.toggle("is-active", running);
+    if (running) {
+      btn.textContent = `⏹ 停止 (${done}/${total})`;
+      btn.title = "クリックでブラウザ自動取得を停止";
+    } else {
+      btn.textContent = "🌐 ブラウザ自動取得";
+      btn.title = "Chrome拡張機能で未取得URLのサムネイル・タイトルを自動取得";
+    }
+  }
+
+  function startExtFetch(targets, silentIfNoExt = false) {
+    if (!targets.length) return false;
+    if (document.documentElement.dataset.growdashExt !== "1") {
+      if (!silentIfNoExt) {
+        notify("Chrome拡張機能（chrome-extensionフォルダ）を読み込んでページをリロードしてください");
+      }
+      return false;
+    }
+    isExtFetching = true;
+    setExtFetchUI(true, 0, targets.length);
+    window.postMessage(
+      {
+        type: "GROWDASH_FETCH_THUMBS",
+        items: targets.map((v) => ({ id: v.id, url: v.url })),
+      },
+      window.location.origin
+    );
+    return true;
+  }
+
+  function stopExtFetch() {
+    const btn = document.getElementById("urlRefreshThumbsBtn");
+    if (btn) btn.textContent = "⏹ 停止中...";
+    window.postMessage({ type: "GROWDASH_STOP_THUMBS" }, window.location.origin);
+  }
+
+  function refreshMissingThumbnails() {
+    if (isExtFetching) {
+      stopExtFetch();
+      return;
+    }
     const targets = items.filter((v) => !v.thumb || v.title === v.domain);
     if (!targets.length) {
       notify("すべてのURLにサムネイルとタイトルが設定されています");
       return;
     }
-
-    const btn = document.getElementById("urlRefreshThumbsBtn");
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = `取得中 (0/${targets.length})`;
-    }
-
-    microlinkRateLimited = false;
-    let updated = 0;
-    let done = 0;
-
-    for (let i = 0; i < targets.length; i += 3) {
-      const chunk = targets.slice(i, i + 3);
-      await Promise.all(
-        chunk.map(async (v) => {
-          const info = parseSiteUrl(v.url);
-          if (!info) return;
-          const meta = await fetchUrlMetadata(info);
-          let changed = false;
-          if (!v.thumb && meta.thumb) {
-            v.thumb = meta.thumb;
-            changed = true;
-          }
-          if ((!v.title || v.title === v.domain || v.title === info.fallbackTitle) && meta.title && meta.title !== info.fallbackTitle) {
-            v.title = meta.title;
-            changed = true;
-          }
-          if (changed) updated++;
-          done++;
-          if (btn) btn.textContent = `取得中 (${done}/${targets.length})`;
-        })
-      );
-      saveItems();
-      renderGrid();
-    }
-
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = "🔄 サムネ再取得";
-    }
-
-    if (updated > 0) {
-      notify(`${updated}件のサムネイル／タイトルを更新しました`);
-    } else if (microlinkRateLimited) {
-      notify("外部OGP取得の回数制限に達しました。GAS連携を設定すると安定して取得できます");
-    } else {
-      notify("新たに取得できるサムネイルがありませんでした（OGP未設定のサイトはファビコン表示になります）");
+    if (startExtFetch(targets, false)) {
+      notify(`${targets.length}件をバックグラウンドタブで自動取得しています（もう一度押すと停止）`);
     }
   }
 
@@ -721,39 +719,26 @@ const UrlWidget = (() => {
     const summary = [`${created.length}件を追加しました`];
     if (skipped > 0) summary.push(`重複スキップ ${skipped}件`);
     if (invalid > 0) summary.push(`無効 ${invalid}件`);
-    notify(`${summary.join(" / ")}（タイトル・サムネイルを自動取得中…）`);
 
-    microlinkRateLimited = false;
-    for (let i = 0; i < created.length; i += 3) {
-      const chunk = created.slice(i, i + 3);
-      await Promise.all(
-        chunk.map(async (item) => {
-          const info = parseSiteUrl(item.url);
-          if (!info) return;
-          const meta = await fetchUrlMetadata(info);
-          if (meta.title) item.title = meta.title;
-          if (meta.thumb) item.thumb = meta.thumb;
-        })
-      );
-      saveItems();
-      renderGrid();
+    if (startExtFetch(created, true)) {
+      notify(`${summary.join(" / ")}（ブラウザ自動取得を開始しました）`);
+    } else {
+      notify(`${summary.join(" / ")}（Chrome拡張機能を有効にすると自動でサムネ取得されます）`);
     }
 
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.textContent = "一括登録する";
     }
-    notify(`${created.length}件のOGP取得が完了しました`);
   }
 
-  async function handleFormSubmit(e) {
+  function handleFormSubmit(e) {
     e.preventDefault();
     const urlInput = document.getElementById("urlUrlInput");
     const titleInput = document.getElementById("urlTitleInput");
     const categorySelect = document.getElementById("urlCategorySelect");
     const ratingSelect = document.getElementById("urlRatingSelect");
     const thumbInput = document.getElementById("urlThumbInput");
-    const submitBtn = document.getElementById("urlSubmitBtn");
 
     const info = parseSiteUrl(urlInput?.value || "");
     if (!info) {
@@ -765,64 +750,54 @@ const UrlWidget = (() => {
     const selectedCategory = (categorySelect?.value || "").trim();
     const rating = Math.min(5, Math.max(0, Number(ratingSelect?.value) || 0));
     const customThumb = (thumbInput?.value || "").trim();
+    const title = customTitle || info.fallbackTitle;
+    const thumb = customThumb || info.thumb || "";
+    let fetchTarget = null;
 
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.textContent = "取得中...";
-    }
-
-    try {
-      let title = customTitle;
-      let thumb = customThumb || info.thumb;
-      if (!title || !thumb) {
-        const meta = await fetchUrlMetadata(info);
-        if (!title) title = meta.title;
-        if (!thumb) thumb = meta.thumb;
-      }
-
-      if (editingId) {
-        const target = items.find((v) => v.id === editingId);
-        if (target) {
-          target.url = info.url;
-          target.title = title || info.fallbackTitle;
-          target.domain = info.domain;
-          target.favicon = info.favicon;
-          target.thumb = thumb;
-          target.rating = rating;
-          if (selectedCategory) {
-            if (!(target.categories || []).includes(selectedCategory)) {
-              target.categories = [selectedCategory, ...(target.categories || [])];
-            }
+    if (editingId) {
+      const target = items.find((v) => v.id === editingId);
+      if (target) {
+        target.url = info.url;
+        target.title = title;
+        target.domain = info.domain;
+        target.favicon = info.favicon;
+        target.thumb = thumb;
+        target.rating = rating;
+        if (selectedCategory) {
+          if (!(target.categories || []).includes(selectedCategory)) {
+            target.categories = [selectedCategory, ...(target.categories || [])];
           }
         }
-        notify("URL情報を更新しました");
-      } else {
-        const targetFolder = activeFolder === "all" || activeFolder === "archived" ? "main" : activeFolder;
-        items.unshift({
-          id: `url_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          url: info.url,
-          title: title || info.fallbackTitle,
-          domain: info.domain,
-          favicon: info.favicon,
-          thumb,
-          folder: targetFolder,
-          categories: selectedCategory ? [selectedCategory] : [],
-          favorite: false,
-          rating,
-          clicks: 0,
-          createdAt: Date.now(),
-        });
-        notify(`「${title || info.fallbackTitle}」を保存しました`);
+        if (!customTitle || !customThumb) fetchTarget = target;
       }
+      notify("URL情報を更新しました");
+    } else {
+      const targetFolder = activeFolder === "all" || activeFolder === "archived" ? "main" : activeFolder;
+      const createdItem = {
+        id: `url_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        url: info.url,
+        title,
+        domain: info.domain,
+        favicon: info.favicon,
+        thumb,
+        folder: targetFolder,
+        categories: selectedCategory ? [selectedCategory] : [],
+        favorite: false,
+        rating,
+        clicks: 0,
+        createdAt: Date.now(),
+      };
+      items.unshift(createdItem);
+      if (!customTitle || !customThumb) fetchTarget = createdItem;
+      notify(`「${title}」を保存しました`);
+    }
 
-      saveItems();
-      resetForm(true);
-      renderAll();
-    } finally {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = editingId ? "更新" : "追加";
-      }
+    saveItems();
+    resetForm(true);
+    renderAll();
+
+    if (fetchTarget && (!fetchTarget.thumb || fetchTarget.title === info.fallbackTitle)) {
+      startExtFetch([fetchTarget], true);
     }
   }
 
@@ -859,6 +834,51 @@ const UrlWidget = (() => {
     document.getElementById("urlBulkForm")?.addEventListener("submit", handleBulkSubmit);
 
     document.getElementById("urlRefreshThumbsBtn")?.addEventListener("click", refreshMissingThumbnails);
+
+    window.addEventListener("message", (event) => {
+      if (event.source !== window) return;
+      const msg = event.data;
+      if (!msg) return;
+
+      if (msg.type === "GROWDASH_THUMB_RESULT") {
+        const target = items.find((v) => v.id === msg.id);
+        if (target) {
+          let changed = false;
+          if (!target.thumb && msg.thumb) {
+            target.thumb = msg.thumb;
+            changed = true;
+          }
+          const info = parseSiteUrl(target.url);
+          if (msg.title && (!target.title || target.title === target.domain || (info && target.title === info.fallbackTitle))) {
+            target.title = msg.title;
+            changed = true;
+          }
+          if (changed) {
+            saveItems();
+            renderGrid();
+          }
+        }
+        if (isExtFetching) setExtFetchUI(true, msg.done, msg.total);
+      } else if (msg.type === "GROWDASH_THUMB_DONE") {
+        if (!isExtFetching) return;
+        isExtFetching = false;
+        setExtFetchUI(false);
+        if (msg.stopped) {
+          notify(`ブラウザ自動取得を停止しました${msg.updated ? `（${msg.updated}件取得済み）` : ""}`);
+        } else {
+          notify(
+            msg.updated
+              ? `ブラウザから ${msg.updated}件のサムネイル/タイトルを取得しました`
+              : "ブラウザから取得できるサムネイルがありませんでした"
+          );
+        }
+      } else if (msg.type === "GROWDASH_THUMB_ERROR") {
+        if (!isExtFetching) return;
+        isExtFetching = false;
+        setExtFetchUI(false);
+        notify(msg.message || "拡張機能との通信に失敗しました。ページをリロードしてください");
+      }
+    });
 
     document.getElementById("urlFavFilterBtn")?.addEventListener("click", () => {
       onlyFavorites = !onlyFavorites;

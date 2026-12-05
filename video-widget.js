@@ -20,6 +20,7 @@ const VideoWidget = (() => {
   let catSearchQuery = "";
   let catModalVideoId = null;
   let editingId = null;
+  let isExtFetching = false;
   let microlinkRateLimited = false;
   let gasOgpWarned = false;
 
@@ -718,18 +719,11 @@ const VideoWidget = (() => {
       }
 
       try {
-        let title = manualTitle;
-        let thumb = manualThumb || info.thumb;
-        let provider = info.provider;
-        let resolvedViews = views;
-
-        if (!title || !thumb || !resolvedViews) {
-          const meta = await fetchVideoMetadata(info);
-          if (!title) title = meta.title;
-          if (!thumb) thumb = meta.thumb;
-          if (!resolvedViews && meta.views) resolvedViews = meta.views;
-          if (meta.provider) provider = meta.provider;
-        }
+        const title = manualTitle || info.fallbackTitle;
+        const thumb = manualThumb || info.thumb || "";
+        const provider = info.provider;
+        const resolvedViews = views;
+        let fetchTarget = null;
 
         if (editingId) {
           const target = videos.find((v) => v.id === editingId);
@@ -743,12 +737,13 @@ const VideoWidget = (() => {
             target.rating = rating;
             target.thumb = thumb;
             target.provider = provider;
+            if (!manualThumb || !manualTitle || !views) fetchTarget = target;
             notify(`「${title}」を更新しました`);
           }
         } else {
           const today = new Date().toISOString().slice(0, 10);
           const targetFolder = activeFolder !== "all" && activeFolder !== "deleted" ? activeFolder : "main";
-          videos.unshift({
+          const createdItem = {
             id: `vid-${Date.now().toString(36)}`,
             url: info.url,
             title,
@@ -761,13 +756,19 @@ const VideoWidget = (() => {
             thumb,
             provider,
             addedAt: today,
-          });
+          };
+          videos.unshift(createdItem);
+          if (!manualThumb || !manualTitle || !views) fetchTarget = createdItem;
           notify(`「${title}」を追加しました`);
         }
 
         saveVideos();
         resetForm();
         renderAll();
+
+        if (fetchTarget && (!fetchTarget.thumb || !fetchTarget.views || fetchTarget.title === info.fallbackTitle)) {
+          startExtFetch([fetchTarget], true);
+        }
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
@@ -834,13 +835,52 @@ const VideoWidget = (() => {
       }
     });
 
+    function setExtFetchUI(running, done = 0, total = 0) {
+      const extBtn = document.getElementById("videoExtFetchBtn");
+      if (!extBtn) return;
+      extBtn.disabled = false;
+      extBtn.classList.toggle("is-active", running);
+      if (running) {
+        extBtn.textContent = `⏹ 停止 (${done}/${total})`;
+        extBtn.title = "クリックでブラウザ自動取得を停止";
+      } else {
+        extBtn.textContent = "🌐 ブラウザ自動取得";
+        extBtn.title = "Chrome拡張機能で未取得URLをバックグラウンドタブから自動取得";
+      }
+    }
+
+    function startExtFetch(targets, silentIfNoExt = false) {
+      if (!targets.length) return false;
+      if (document.documentElement.dataset.growdashExt !== "1") {
+        if (!silentIfNoExt) {
+          notify("Chrome拡張機能（chrome-extensionフォルダ）を読み込んでページをリロードしてください");
+        }
+        return false;
+      }
+      isExtFetching = true;
+      setExtFetchUI(true, 0, targets.length);
+      window.postMessage(
+        {
+          type: "GROWDASH_FETCH_THUMBS",
+          items: targets.map((v) => ({ id: v.id, url: v.url })),
+        },
+        window.location.origin
+      );
+      return true;
+    }
+
+    function stopExtFetch() {
+      const extBtn = document.getElementById("videoExtFetchBtn");
+      if (extBtn) extBtn.textContent = "⏹ 停止中...";
+      window.postMessage({ type: "GROWDASH_STOP_THUMBS" }, window.location.origin);
+    }
+
     // Chrome 拡張機能からのバックグラウンド取得結果を受信
     window.addEventListener("message", (event) => {
       if (event.source !== window) return;
       const msg = event.data;
       if (!msg) return;
 
-      const extBtn = document.getElementById("videoExtFetchBtn");
       if (msg.type === "GROWDASH_THUMB_RESULT") {
         const target = videos.find((v) => v.id === msg.id);
         if (target) {
@@ -863,29 +903,31 @@ const VideoWidget = (() => {
             renderAll();
           }
         }
-        if (extBtn) extBtn.textContent = `🌐 取得中... (${msg.done}/${msg.total})`;
+        if (isExtFetching) setExtFetchUI(true, msg.done, msg.total);
       } else if (msg.type === "GROWDASH_THUMB_DONE") {
-        if (extBtn) {
-          extBtn.disabled = false;
-          extBtn.textContent = "🌐 ブラウザ自動取得";
+        if (!isExtFetching) return;
+        isExtFetching = false;
+        setExtFetchUI(false);
+        if (msg.stopped) {
+          notify(`ブラウザ自動取得を停止しました${msg.updated ? `（${msg.updated}件取得済み）` : ""}`);
+        } else {
+          notify(
+            msg.updated
+              ? `ブラウザから ${msg.updated}件のサムネイル/タイトルを取得しました${msg.skipped ? `（未取得: ${msg.skipped}件）` : ""}`
+              : "ブラウザから取得できるサムネイルが見つかりませんでした"
+          );
         }
-        notify(
-          msg.updated
-            ? `ブラウザから ${msg.updated}件のサムネイル/タイトルを取得しました${msg.skipped ? `（未取得: ${msg.skipped}件）` : ""}`
-            : "ブラウザから取得できるサムネイルが見つかりませんでした"
-        );
       } else if (msg.type === "GROWDASH_THUMB_ERROR") {
-        if (extBtn) {
-          extBtn.disabled = false;
-          extBtn.textContent = "🌐 ブラウザ自動取得";
-        }
+        if (!isExtFetching) return;
+        isExtFetching = false;
+        setExtFetchUI(false);
         notify(msg.message || "拡張機能との通信に失敗しました。ページをリロードしてください");
       }
     });
 
     document.getElementById("videoExtFetchBtn")?.addEventListener("click", () => {
-      if (document.documentElement.dataset.growdashExt !== "1") {
-        notify("Chrome拡張機能（chrome-extensionフォルダ）を読み込んでページをリロードしてください");
+      if (isExtFetching) {
+        stopExtFetch();
         return;
       }
       const targets = videos.filter((v) => !v.thumb || !v.views || v.title === v.provider || /^https?:\/\//i.test(v.title));
@@ -893,69 +935,12 @@ const VideoWidget = (() => {
         notify("すべての動画にサムネイル・再生数が設定済みです");
         return;
       }
-      const extBtn = document.getElementById("videoExtFetchBtn");
-      if (extBtn) {
-        extBtn.disabled = true;
-        extBtn.textContent = `🌐 取得中... (0/${targets.length})`;
+      if (startExtFetch(targets, false)) {
+        notify(`${targets.length}件をバックグラウンドタブで自動取得しています（もう一度押すと停止）`);
       }
-      notify(`${targets.length}件をバックグラウンドタブで自動取得しています...`);
-      window.postMessage(
-        {
-          type: "GROWDASH_FETCH_THUMBS",
-          items: targets.map((v) => ({ id: v.id, url: v.url })),
-        },
-        window.location.origin
-      );
     });
 
     document.getElementById("videoBulkOpenBtn")?.addEventListener("click", openBulkModal);
-    document.getElementById("videoRefreshThumbsBtn")?.addEventListener("click", async () => {
-      const targets = videos.filter((v) => !v.thumb || v.title === v.provider || /^https?:\/\//i.test(v.title));
-      if (!targets.length) {
-        notify("すべての動画にサムネイルが設定済みです");
-        return;
-      }
-      const btn = document.getElementById("videoRefreshThumbsBtn");
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = `取得中... (0/${targets.length})`;
-      }
-      let updated = 0;
-      let done = 0;
-      try {
-        for (let i = 0; i < targets.length; i += 3) {
-          const chunk = targets.slice(i, i + 3);
-          await Promise.all(
-            chunk.map(async (v) => {
-              const info = parseVideoUrl(v.url);
-              if (info) {
-                const meta = await fetchVideoMetadata(info);
-                let changed = false;
-                if (!v.thumb && meta.thumb) {
-                  v.thumb = meta.thumb;
-                  changed = true;
-                }
-                if ((!v.title || v.title === info.fallbackTitle) && meta.title && meta.title !== info.fallbackTitle) {
-                  v.title = meta.title;
-                  changed = true;
-                }
-                if (changed) updated++;
-              }
-              done++;
-              if (btn) btn.textContent = `取得中... (${done}/${targets.length})`;
-            })
-          );
-        }
-        saveVideos();
-        renderAll();
-        notify(updated ? `${updated}件のサムネイル/タイトルを取得しました` : "取得できるサムネイルが見つかりませんでした（GAS更新または手動URLをお試しください）");
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = "🔄 サムネ再取得";
-        }
-      }
-    });
     document.getElementById("closeVideoBulkBtn")?.addEventListener("click", closeBulkModal);
     document.getElementById("cancelVideoBulkBtn")?.addEventListener("click", closeBulkModal);
     document.getElementById("videoBulkModal")?.addEventListener("click", (e) => {
@@ -1009,95 +994,35 @@ const VideoWidget = (() => {
       }
 
       const today = new Date().toISOString().slice(0, 10);
+      const created = validInfos.map((info, idx) => ({
+        id: `vid-${Date.now().toString(36)}-${idx}`,
+        url: info.url,
+        title: info.fallbackTitle,
+        folder,
+        categories: category ? [category] : [],
+        views: 0,
+        myPlays: 0,
+        rating,
+        favorite: false,
+        thumb: info.thumb || "",
+        provider: info.provider,
+        addedAt: today,
+      }));
 
-      // Chrome 拡張機能が有効なら即登録してそのままバックグラウンドタブ自動取得へ
-      if (document.documentElement.dataset.growdashExt === "1") {
-        const created = validInfos.map((info, idx) => ({
-          id: `vid-${Date.now().toString(36)}-${idx}`,
-          url: info.url,
-          title: info.fallbackTitle,
-          folder,
-          categories: category ? [category] : [],
-          views: 0,
-          myPlays: 0,
-          rating,
-          favorite: false,
-          thumb: info.thumb || "",
-          provider: info.provider,
-          addedAt: today,
-        }));
+      videos = [...created.reverse(), ...videos];
+      saveVideos();
+      renderAll();
+      closeBulkModal();
 
-        videos = [...created.reverse(), ...videos];
-        saveVideos();
-        renderAll();
-        closeBulkModal();
+      const extras = [];
+      if (dupCount) extras.push(`重複スキップ: ${dupCount}件`);
+      if (invalidCount) extras.push(`無効: ${invalidCount}件`);
+      const suffix = extras.length ? `（${extras.join(" / ")}）` : "";
 
-        const extBtn = document.getElementById("videoExtFetchBtn");
-        if (extBtn) {
-          extBtn.disabled = true;
-          extBtn.textContent = `🌐 取得中... (0/${created.length})`;
-        }
-        const extras = [];
-        if (dupCount) extras.push(`重複スキップ: ${dupCount}件`);
-        if (invalidCount) extras.push(`無効: ${invalidCount}件`);
-        notify(`${created.length}件を追加し、ブラウザ自動取得を開始しました${extras.length ? `（${extras.join(" / ")}）` : ""}`);
-
-        window.postMessage(
-          {
-            type: "GROWDASH_FETCH_THUMBS",
-            items: created.map((v) => ({ id: v.id, url: v.url })),
-          },
-          window.location.origin
-        );
-        return;
-      }
-
-      if (bulkBtn) bulkBtn.disabled = true;
-      const created = [];
-      let done = 0;
-
-      try {
-        // 4件ずつ並列でメタデータ取得
-        for (let i = 0; i < validInfos.length; i += 4) {
-          const chunk = validInfos.slice(i, i + 4);
-          const results = await Promise.all(
-            chunk.map(async (info, idx) => {
-              const meta = await fetchVideoMetadata(info);
-              done++;
-              if (bulkBtn) bulkBtn.textContent = `取得中... (${done}/${validInfos.length})`;
-              return {
-                id: `vid-${Date.now().toString(36)}-${i + idx}`,
-                url: info.url,
-                title: meta.title,
-                folder,
-                categories: category ? [category] : [],
-                views: meta.views || 0,
-                myPlays: 0,
-                rating,
-                favorite: false,
-                thumb: meta.thumb,
-                provider: meta.provider,
-                addedAt: today,
-              };
-            })
-          );
-          created.push(...results);
-        }
-
-        videos = [...created.reverse(), ...videos];
-        saveVideos();
-        renderAll();
-        closeBulkModal();
-
-        const extras = [];
-        if (dupCount) extras.push(`重複スキップ: ${dupCount}件`);
-        if (invalidCount) extras.push(`無効: ${invalidCount}件`);
-        notify(`${created.length}件の動画を一括追加しました${extras.length ? `（${extras.join(" / ")}）` : ""}`);
-      } finally {
-        if (bulkBtn) {
-          bulkBtn.disabled = false;
-          bulkBtn.textContent = "一括登録する";
-        }
+      if (startExtFetch(created, true)) {
+        notify(`${created.length}件を追加し、ブラウザ自動取得を開始しました${suffix}`);
+      } else {
+        notify(`${created.length}件を追加しました${suffix}（Chrome拡張機能を有効にすると自動でサムネ取得されます）`);
       }
     });
 

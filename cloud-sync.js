@@ -9,6 +9,7 @@ const CloudSync = (() => {
     "growdash_widget_video_folders_v1",
     "growdash_widget_memo_v1",
     "growdash_widget_links_v1",
+    "growdash_ga4_config_v1",
   ];
 
   let pushTimer = null;

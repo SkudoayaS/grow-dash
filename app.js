@@ -126,8 +126,13 @@ function openApiModal() {
   const cfg = GscApi.loadConfig();
   document.getElementById("gasUrlInput").value = cfg.gasUrl || "";
   document.getElementById("gasTokenInput").value = cfg.apiToken || "";
+  const ga4Input = document.getElementById("ga4PropertyIdInput");
+  if (ga4Input && typeof Ga4RealtimeWidget !== "undefined") {
+    ga4Input.value = Ga4RealtimeWidget.loadConfig().propertyId || "";
+  }
   document.getElementById("apiModal").hidden = false;
 }
+window.openApiModal = openApiModal;
 
 function closeApiModal() {
   document.getElementById("apiModal").hidden = true;
@@ -598,11 +603,20 @@ function init() {
   document.getElementById("saveAndConnectBtn").addEventListener("click", () => {
     const gasUrl = document.getElementById("gasUrlInput").value.trim();
     const apiToken = document.getElementById("gasTokenInput").value.trim();
+    const ga4Raw = (document.getElementById("ga4PropertyIdInput")?.value || "").trim().replace(/^properties\//i, "");
     if (!gasUrl || !/^https:\/\/script\.google\.com\//i.test(gasUrl)) {
       showToast("正しい GAS ウェブアプリ URL（https://script.google.com/...）を入力してください");
       return;
     }
+    if (ga4Raw && !/^\d+$/.test(ga4Raw)) {
+      showToast("GA4 プロパティIDは数字のみで入力してください（G-XXXXの測定IDではなく数字ID）");
+      return;
+    }
     GscApi.saveConfig({ gasUrl, apiToken });
+    if (typeof Ga4RealtimeWidget !== "undefined") {
+      Ga4RealtimeWidget.saveConfig({ propertyId: ga4Raw });
+      Ga4RealtimeWidget.refresh(false);
+    }
     closeApiModal();
     connectGoogle();
   });

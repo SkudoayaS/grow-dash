@@ -87,6 +87,16 @@ const WidgetManager = (() => {
       defaultHeight: null,
       defaultVisible: false,
     },
+    {
+      id: "ga4-realtime",
+      title: "GA4 リアルタイムマップ",
+      desc: "直近30分のリアルタイム訪問者数とアクセス地域をダーク地図で表示",
+      category: "Google Analytics",
+      defaultColSpan: 6,
+      minColSpan: 4,
+      defaultHeight: 400,
+      defaultVisible: false,
+    },
   ];
 
   const DEFAULT_LINKS = [

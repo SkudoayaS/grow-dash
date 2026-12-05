@@ -2830,3 +2830,354 @@ body.is-dash-locked #renameCurrentDashBtn {
     padding: 10px;
   }
 }
+
+/* =========================================================
+   GA4 リアルタイムマップウィジェット
+   ========================================================= */
+.ga4-realtime-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+}
+
+.ga4-realtime-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ga4-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ga4-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ga4-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+  animation: ga4LivePulse 2s infinite;
+  flex-shrink: 0;
+}
+
+@keyframes ga4LivePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(52, 211, 153, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+  }
+}
+
+.source-badge.is-error {
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.ga4-count-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ga4-count-num {
+  font-size: 1.95rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #38bdf8 0%, #34d399 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ga4-count-unit {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.ga4-updated-at {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.ga4-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ga4-chip-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 12, 34, 0.75);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ga4-chip-btn:hover {
+  border-color: var(--border-glow);
+  color: var(--text-primary);
+}
+
+.ga4-chip-btn.is-active {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.ga4-icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.ga4-icon-btn.is-spinning svg {
+  animation: ga4Spin 0.9s linear infinite;
+}
+
+@keyframes ga4Spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ga4-error-banner {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  color: #fecaca;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.ga4-error-banner[hidden] {
+  display: none;
+}
+
+.ga4-map-shell {
+  position: relative;
+  isolation: isolate;
+  z-index: 0;
+  flex: 1 1 auto;
+  min-height: 270px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: #0b0a1a;
+}
+
+.ga4-map-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 270px;
+  background: #0b0a1a;
+}
+
+.ga4-map-fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 270px;
+  padding: 16px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+}
+
+.ga4-setup-notice {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 650;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(14, 11, 34, 0.9);
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  backdrop-filter: blur(8px);
+  font-size: 0.76rem;
+  color: var(--text-primary);
+}
+
+.ga4-setup-notice[hidden] {
+  display: none;
+}
+
+.ga4-notice-btn {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border: none;
+  border-radius: 999px;
+  background: #fff;
+  color: #140f2d;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ga4-map-footnote {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.ga4-map-footnote[hidden] {
+  display: none;
+}
+
+/* Leaflet パルスドット & ダークテーマ調整 */
+.ga4-pulse-icon-wrap {
+  background: transparent;
+  border: none;
+}
+
+.ga4-pulse-dot {
+  position: relative;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.ga4-pulse-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.35);
+  animation: ga4MarkerRipple 2.2s ease-out infinite;
+}
+
+.ga4-pulse-core {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #6ee7b7 0%, #38bdf8 65%, #818cf8 100%);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.85);
+  display: grid;
+  place-items: center;
+  color: #06121c;
+  font-size: 0.66rem;
+  font-weight: 800;
+}
+
+@keyframes ga4MarkerRipple {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.ga4-map-canvas .leaflet-control-zoom a {
+  background: rgba(18, 14, 42, 0.9);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+.ga4-map-canvas .leaflet-control-zoom a:hover {
+  background: rgba(124, 58, 237, 0.45);
+  color: #fff;
+}
+
+.ga4-map-canvas .leaflet-control-attribution {
+  background: rgba(8, 6, 22, 0.72);
+  color: var(--text-muted);
+  font-size: 0.65rem;
+}
+
+.ga4-map-canvas .leaflet-control-attribution a {
+  color: var(--text-secondary);
+}
+
+.ga4-map-tooltip {
+  background: rgba(15, 12, 36, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 4px 8px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.ga4-leaflet-popup .leaflet-popup-content-wrapper,
+.ga4-leaflet-popup .leaflet-popup-tip {
+  background: rgba(15, 12, 36, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+}
+
+.ga4-map-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: inherit;
+  font-size: 0.8rem;
+}
+
+.ga4-map-popup strong {
+  color: #fff;
+}
+
+.ga4-map-popup span {
+  color: #6ee7b7;
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .ga4-count-num {
+    font-size: 1.65rem;
+  }
+
+  .ga4-map-shell,
+  .ga4-map-canvas {
+    min-height: 240px;
+  }
+
+  .ga4-setup-notice {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -7,6 +7,7 @@
  * 3. appsscript.json に以下の oauthScopes を追加して保存：
  *    "oauthScopes": [
  *      "https://www.googleapis.com/auth/webmasters.readonly",
+ *      "https://www.googleapis.com/auth/analytics.readonly",
  *      "https://www.googleapis.com/auth/script.external_request"
  *    ]
  * 4. 関数「authorizeOnce」を1回実行してGoogleアカウントの権限を許可
@@ -40,6 +41,9 @@ function doGet(e) {
     }
     if (params.action === "sync_put") {
       return jsonResponse_(saveCloudSyncChunk_(params));
+    }
+    if (params.action === "ga4_realtime") {
+      return jsonResponse_(fetchGa4Realtime_(params.propertyId || ""));
     }
 
     const sites = fetchSites_();
@@ -307,4 +311,83 @@ function loadCloudSync_() {
 
 function jsonResponse_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function fetchGa4Realtime_(rawPropertyId) {
+  const cleanId = String(rawPropertyId || "").trim().replace(/^properties\//i, "");
+  if (!/^\d+$/.test(cleanId)) {
+    return {
+      error: "GA4プロパティIDは数字のみで入力してください（G-XXXXの測定IDではなく、管理→プロパティの詳細にある数字IDです）",
+    };
+  }
+
+  const endpoint = "https://analyticsdata.googleapis.com/v1beta/properties/" + cleanId + ":runRealtimeReport";
+
+  const totalRes = callGa4Api_(endpoint, {
+    metrics: [{ name: "activeUsers" }],
+  });
+  let activeUsers = 0;
+  if (totalRes.rows && totalRes.rows.length && totalRes.rows[0].metricValues && totalRes.rows[0].metricValues.length) {
+    activeUsers = Number(totalRes.rows[0].metricValues[0].value) || 0;
+  }
+
+  const locRes = callGa4Api_(endpoint, {
+    dimensions: [{ name: "country" }, { name: "city" }],
+    metrics: [{ name: "activeUsers" }],
+    limit: 100,
+  });
+
+  const locations = (locRes.rows || [])
+    .map((r) => {
+      const dims = r.dimensionValues || [];
+      const mets = r.metricValues || [];
+      return {
+        country: (dims[0] && dims[0].value) || "",
+        city: (dims[1] && dims[1].value) || "",
+        users: Number((mets[0] && mets[0].value) || 0) || 0,
+      };
+    })
+    .filter((item) => item.users > 0)
+    .sort((a, b) => b.users - a.users);
+
+  if (!activeUsers && locations.length) {
+    activeUsers = locations.reduce((sum, item) => sum + item.users, 0);
+  }
+
+  return {
+    ok: true,
+    mode: "ga4_realtime",
+    propertyId: cleanId,
+    activeUsers: activeUsers,
+    locations: locations,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function callGa4Api_(url, payload) {
+  const resp = UrlFetchApp.fetch(url, {
+    method: "post",
+    contentType: "application/json",
+    headers: {
+      Authorization: "Bearer " + ScriptApp.getOAuthToken(),
+    },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true,
+  });
+  const code = resp.getResponseCode();
+  const text = resp.getContentText();
+  if (code === 401 || code === 403) {
+    throw new Error(
+      "GA4 API 権限エラー (" +
+        code +
+        "): appsscript.json に analytics.readonly スコープを追加して authorizeOnce を再実行し、対象プロパティへの閲覧権限を確認してください"
+    );
+  }
+  if (code === 404) {
+    throw new Error("GA4プロパティが見つかりません (404): プロパティID（数字）を確認してください");
+  }
+  if (code < 200 || code >= 300) {
+    throw new Error("GA4 API Error (" + code + "): " + text.slice(0, 200));
+  }
+  return JSON.parse(text);
 }

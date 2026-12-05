@@ -321,21 +321,31 @@ function fetchGa4Realtime_(rawPropertyId) {
     };
   }
 
-  const endpoint = "https://analyticsdata.googleapis.com/v1beta/properties/" + cleanId + ":runRealtimeReport";
-
-  const totalRes = callGa4Api_(endpoint, {
+  const totalReq = {
     metrics: [{ name: "activeUsers" }],
-  });
+  };
+  const locReq = {
+    dimensions: [{ name: "country" }, { name: "city" }],
+    metrics: [{ name: "activeUsers" }],
+    limit: 100,
+  };
+
+  let totalRes;
+  let locRes;
+  if (typeof AnalyticsData !== "undefined" && AnalyticsData.Properties && AnalyticsData.Properties.runRealtimeReport) {
+    const propName = "properties/" + cleanId;
+    totalRes = AnalyticsData.Properties.runRealtimeReport(totalReq, propName);
+    locRes = AnalyticsData.Properties.runRealtimeReport(locReq, propName);
+  } else {
+    const endpoint = "https://analyticsdata.googleapis.com/v1beta/properties/" + cleanId + ":runRealtimeReport";
+    totalRes = callGa4Api_(endpoint, totalReq);
+    locRes = callGa4Api_(endpoint, locReq);
+  }
+
   let activeUsers = 0;
   if (totalRes.rows && totalRes.rows.length && totalRes.rows[0].metricValues && totalRes.rows[0].metricValues.length) {
     activeUsers = Number(totalRes.rows[0].metricValues[0].value) || 0;
   }
-
-  const locRes = callGa4Api_(endpoint, {
-    dimensions: [{ name: "country" }, { name: "city" }],
-    metrics: [{ name: "activeUsers" }],
-    limit: 100,
-  });
 
   const locations = (locRes.rows || [])
     .map((r) => {
@@ -377,11 +387,12 @@ function callGa4Api_(url, payload) {
   const code = resp.getResponseCode();
   const text = resp.getContentText();
   if (code === 401 || code === 403) {
-    throw new Error(
-      "GA4 API 権限エラー (" +
-        code +
-        "): appsscript.json に analytics.readonly スコープを追加して authorizeOnce を再実行し、対象プロパティへの閲覧権限を確認してください"
-    );
+    let detail = text.slice(0, 220);
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && parsed.error && parsed.error.message) detail = parsed.error.message;
+    } catch (e) {}
+    throw new Error("GA4 API 権限エラー (" + code + "): " + detail);
   }
   if (code === 404) {
     throw new Error("GA4プロパティが見つかりません (404): プロパティID（数字）を確認してください");

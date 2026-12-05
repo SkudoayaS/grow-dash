@@ -1023,7 +1023,7 @@ body {
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 18px;
   grid-auto-flow: dense;
-  align-items: stretch;
+  align-items: start;
 }
 
 .widget-item {
@@ -1039,15 +1039,82 @@ body {
 .widget-item > .glass-card,
 .widget-item > .insight-banner {
   flex: 1;
+  min-width: 0;
+}
+
+.widget-item.has-custom-height > .glass-card,
+.widget-item.has-custom-height > .insight-banner,
+.widget-item.has-custom-height > .kpi-grid {
+  height: var(--widget-height);
+  min-height: 0;
+  overflow: auto;
+}
+
+.widget-item.has-custom-height > .ga4-realtime-card,
+.widget-item.has-custom-height > .tool-widget-card,
+.widget-item.has-custom-height > .chart-card {
+  overflow: hidden;
 }
 
 .widget-item.has-custom-height .line-chart-wrap {
   flex: 1;
-  min-height: 200px;
+  min-height: 48px;
 }
 
 .widget-item.has-custom-height #lineChartSvg {
   height: 100%;
+}
+
+.widget-item.has-custom-height .quick-memo-area {
+  min-height: 36px;
+}
+
+.widget-item.has-custom-height .quick-links-list {
+  overflow: auto;
+  min-height: 0;
+}
+
+.widget-item.has-custom-height .ga4-map-shell,
+.widget-item.has-custom-height .ga4-map-canvas,
+.widget-item.has-custom-height .ga4-map-fallback {
+  min-height: 0;
+  height: 100%;
+}
+
+/* 極小・コンパクトサイズ時の自動フィット */
+.widget-item.is-compact-width > .glass-card,
+.widget-item.is-compact-width > .insight-banner {
+  padding: 12px;
+}
+
+.widget-item.is-compact-width .kpi-grid {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.widget-item.is-compact-width .donut-layout {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.widget-item.is-compact-width .insight-banner {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.widget-item.is-compact-height > .glass-card,
+.widget-item.is-compact-height > .insight-banner {
+  padding: 10px 12px;
+  gap: 6px;
+}
+
+.widget-item.is-compact-height .ga4-count-num {
+  font-size: 1.35rem;
+}
+
+.widget-item.is-compact-height .ga4-realtime-head {
+  gap: 6px;
 }
 
 .widget-edit-bar,
@@ -1076,9 +1143,10 @@ body.is-editing-layout .widget-item.is-resizing {
 
 body.is-editing-layout .widget-edit-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   margin-bottom: 8px;
   padding: 6px 10px;
   border-radius: 10px;
@@ -1095,6 +1163,8 @@ body.is-editing-layout .widget-edit-bar {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1 1 80px;
 }
 
 .widget-drag-handle:active {
@@ -1103,9 +1173,10 @@ body.is-editing-layout .widget-edit-bar {
 
 .widget-edit-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
+  gap: 4px;
+  max-width: 100%;
 }
 
 .widget-size-badge {
@@ -1114,19 +1185,41 @@ body.is-editing-layout .widget-edit-bar {
   padding: 2px 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+}
+
+.widget-preset-select {
+  height: 24px;
+  max-width: 136px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 9, 32, 0.85);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.widget-preset-select:hover,
+.widget-preset-select:focus {
+  outline: none;
+  border-color: var(--border-glow);
 }
 
 .widget-mini-btn {
-  width: 24px;
+  min-width: 24px;
   height: 24px;
+  padding: 0 5px;
   border-radius: 7px;
   border: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-primary);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 700;
   line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -2561,9 +2654,15 @@ body.is-dash-locked #renameCurrentDashBtn {
   }
 
   .widget-mini-btn {
-    width: 30px;
+    min-width: 30px;
     height: 30px;
-    font-size: 0.86rem;
+    padding: 0 6px;
+    font-size: 0.82rem;
+  }
+
+  .widget-preset-select {
+    height: 30px;
+    font-size: 0.76rem;
   }
 
   /* KPIカード 2列表示 */

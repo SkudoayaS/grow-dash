@@ -6,6 +6,28 @@ const WidgetManager = (() => {
   const MEMO_KEY = "growdash_widget_memo_v1";
   const LINKS_KEY = "growdash_widget_links_v1";
 
+  const MIN_COL_SPAN = 2;
+  const MAX_COL_SPAN = 12;
+  const MIN_HEIGHT = 80;
+  const MAX_HEIGHT = 1600;
+  const HEIGHT_STEP = 40;
+
+  const SIZE_PRESETS = [
+    { id: "xs", label: "極小 (2×120)", colSpan: 2, height: 120 },
+    { id: "compact", label: "コンパクト (3×160)", colSpan: 3, height: 160 },
+    { id: "sm", label: "小 (4×240)", colSpan: 4, height: 240 },
+    { id: "md", label: "標準 (6×340)", colSpan: 6, height: 340 },
+    { id: "wide-slim", label: "横長スリム (12×140)", colSpan: 12, height: 140 },
+    { id: "wide-md", label: "横長標準 (12×280)", colSpan: 12, height: 280 },
+    { id: "tall-slim", label: "縦長・細 (3×600)", colSpan: 3, height: 600 },
+    { id: "tall-md", label: "縦長・中 (4×720)", colSpan: 4, height: 720 },
+    { id: "tall-long", label: "縦長・超ロング (6×1000)", colSpan: 6, height: 1000 },
+    { id: "lg", label: "大 (8×520)", colSpan: 8, height: 520 },
+    { id: "xl", label: "特大ワイド (12×680)", colSpan: 12, height: 680 },
+    { id: "xxl", label: "超特大 (12×1000)", colSpan: 12, height: 1000 },
+    { id: "auto", label: "初期サイズ（高さ自動）", colSpan: null, height: null },
+  ];
+
   const REGISTRY = [
     {
       id: "gsc-kpis",
@@ -13,7 +35,7 @@ const WidgetManager = (() => {
       desc: "クリック数・表示回数・平均CTR・掲載順位のサマリー",
       category: "Search Console",
       defaultColSpan: 12,
-      minColSpan: 4,
+      minColSpan: MIN_COL_SPAN,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -23,7 +45,7 @@ const WidgetManager = (() => {
       desc: "日別のクリック数・表示回数・CTR・順位の折れ線グラフ",
       category: "Search Console",
       defaultColSpan: 8,
-      minColSpan: 4,
+      minColSpan: MIN_COL_SPAN,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -33,7 +55,7 @@ const WidgetManager = (() => {
       desc: "モバイル・PC・タブレットの割合ドーナツチャート",
       category: "Search Console",
       defaultColSpan: 4,
-      minColSpan: 3,
+      minColSpan: MIN_COL_SPAN,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -43,7 +65,7 @@ const WidgetManager = (() => {
       desc: "期間内の最高クリック日と平均比のハイライト",
       category: "Search Console",
       defaultColSpan: 8,
-      minColSpan: 4,
+      minColSpan: MIN_COL_SPAN,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -53,7 +75,7 @@ const WidgetManager = (() => {
       desc: "クリック数の多い検索キーワード一覧",
       category: "Search Console",
       defaultColSpan: 4,
-      minColSpan: 3,
+      minColSpan: MIN_COL_SPAN,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -63,7 +85,7 @@ const WidgetManager = (() => {
       desc: "改善アイデアや気づきを自動保存できるメモ帳",
       category: "ツール",
       defaultColSpan: 6,
-      minColSpan: 3,
+      minColSpan: MIN_COL_SPAN,
       defaultHeight: 240,
       defaultVisible: false,
     },
@@ -73,7 +95,7 @@ const WidgetManager = (() => {
       desc: "よく使う管理画面やサイトを登録できるリンク集",
       category: "ツール",
       defaultColSpan: 6,
-      minColSpan: 3,
+      minColSpan: MIN_COL_SPAN,
       defaultHeight: 240,
       defaultVisible: false,
     },
@@ -83,7 +105,7 @@ const WidgetManager = (() => {
       desc: "動画URLからサムネイルとタイトルを自動抽出してタイル表示・タグ管理",
       category: "動画管理",
       defaultColSpan: 12,
-      minColSpan: 4,
+      minColSpan: MIN_COL_SPAN,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -93,7 +115,7 @@ const WidgetManager = (() => {
       desc: "直近30分のリアルタイム訪問者数とアクセス地域をダーク地図で表示",
       category: "Google Analytics",
       defaultColSpan: 6,
-      minColSpan: 4,
+      minColSpan: MIN_COL_SPAN,
       defaultHeight: 400,
       defaultVisible: false,
     },
@@ -176,8 +198,8 @@ const WidgetManager = (() => {
       merged.push({
         id: item.id,
         visible: Boolean(item.visible),
-        colSpan: clamp(Number(item.colSpan) || def.defaultColSpan, def.minColSpan, 12),
-        height: item.height ? Math.max(120, Number(item.height)) : null,
+        colSpan: clamp(Number(item.colSpan) || def.defaultColSpan, def.minColSpan, MAX_COL_SPAN),
+        height: item.height ? clamp(Number(item.height), MIN_HEIGHT, MAX_HEIGHT) : null,
         customTitle: typeof item.customTitle === "string" ? item.customTitle : "",
         hideTitle: Boolean(item.hideTitle),
       });
@@ -395,18 +417,28 @@ const WidgetManager = (() => {
     if (el.dataset.chromeReady === "1") return;
     el.dataset.chromeReady = "1";
 
+    const presetOptions = SIZE_PRESETS.map(
+      (p) => `<option value="${p.id}">${p.label}</option>`
+    ).join("");
+
     const bar = document.createElement("div");
     bar.className = "widget-edit-bar";
     bar.innerHTML = `
       <span class="widget-drag-handle" data-edit-title title="ドラッグして位置を移動">⠿ ${def.title}</span>
       <div class="widget-edit-actions">
         <span class="widget-size-badge" data-size-badge></span>
+        <select class="widget-preset-select" data-size-preset aria-label="サイズプリセット" title="サイズプリセットを選択">
+          <option value="">サイズ選択...</option>
+          ${presetOptions}
+        </select>
         <button type="button" class="widget-mini-btn widget-mobile-move" data-action="move-up" title="上へ移動">↑</button>
         <button type="button" class="widget-mini-btn widget-mobile-move" data-action="move-down" title="下へ移動">↓</button>
         <button type="button" class="widget-mini-btn" data-action="rename" title="ウィジェット名を変更">✎</button>
         <button type="button" class="widget-mini-btn" data-action="toggle-title" data-title-toggle title="ウィジェット名の表示/非表示を切替">👁</button>
-        <button type="button" class="widget-mini-btn widget-desktop-only" data-action="shrink" title="幅を狭く">−</button>
-        <button type="button" class="widget-mini-btn widget-desktop-only" data-action="grow" title="幅を広く">＋</button>
+        <button type="button" class="widget-mini-btn widget-desktop-only" data-action="shrink" title="幅を狭く（最小2/12）">↔−</button>
+        <button type="button" class="widget-mini-btn widget-desktop-only" data-action="grow" title="幅を広く（最大12/12）">↔＋</button>
+        <button type="button" class="widget-mini-btn" data-action="shorter" title="高さを低く（最小80px）">↕−</button>
+        <button type="button" class="widget-mini-btn" data-action="taller" title="高さを高く（最大1600px）">↕＋</button>
         <button type="button" class="widget-mini-btn is-danger" data-action="remove" title="非表示にする（後で復元可能）">✕</button>
       </div>
     `;
@@ -414,7 +446,7 @@ const WidgetManager = (() => {
 
     const handle = document.createElement("div");
     handle.className = "widget-resize-handle";
-    handle.title = "ドラッグでサイズ変更（ダブルクリックで高さ自動）";
+    handle.title = "ドラッグでサイズ変更（幅2〜12 / 高さ80〜1600px・ダブルクリックで高さ自動）";
     el.appendChild(handle);
 
     bar.addEventListener("click", (e) => {
@@ -424,10 +456,19 @@ const WidgetManager = (() => {
       if (action === "remove") hideWidget(def.id);
       if (action === "shrink") stepColSpan(def.id, -1);
       if (action === "grow") stepColSpan(def.id, 1);
+      if (action === "shorter") stepHeight(def.id, -HEIGHT_STEP, el);
+      if (action === "taller") stepHeight(def.id, HEIGHT_STEP, el);
       if (action === "move-up") moveWidgetByOffset(def.id, -1);
       if (action === "move-down") moveWidgetByOffset(def.id, 1);
       if (action === "rename") renameWidget(def.id);
       if (action === "toggle-title") toggleWidgetTitle(def.id);
+    });
+
+    const presetSelect = bar.querySelector("[data-size-preset]");
+    presetSelect?.addEventListener("change", (e) => {
+      const presetId = e.target.value;
+      if (!presetId) return;
+      applySizePreset(def.id, presetId);
     });
 
     setupResizeHandle(el, handle, def);
@@ -438,9 +479,42 @@ const WidgetManager = (() => {
     const item = layout.find((w) => w.id === id);
     const def = getDef(id);
     if (!item || !def) return;
-    item.colSpan = clamp(item.colSpan + delta, def.minColSpan, 12);
+    item.colSpan = clamp(item.colSpan + delta, def.minColSpan, MAX_COL_SPAN);
     saveLayout();
     applyLayout();
+  }
+
+  function getWidgetBodyHeight(el) {
+    const body = el?.querySelector(":scope > .glass-card, :scope > .insight-banner, :scope > .kpi-grid");
+    const rect = (body || el)?.getBoundingClientRect();
+    return rect ? Math.round(rect.height) : 240;
+  }
+
+  function stepHeight(id, delta, el) {
+    const item = layout.find((w) => w.id === id);
+    const def = getDef(id);
+    if (!item || !def) return;
+    const base = item.height ? Number(item.height) : Math.round(getWidgetBodyHeight(el) / 20) * 20;
+    item.height = clamp(base + delta, MIN_HEIGHT, MAX_HEIGHT);
+    saveLayout();
+    applyLayout();
+  }
+
+  function applySizePreset(id, presetId) {
+    const item = layout.find((w) => w.id === id);
+    const def = getDef(id);
+    const preset = SIZE_PRESETS.find((p) => p.id === presetId);
+    if (!item || !def || !preset) return;
+    if (preset.id === "auto") {
+      item.colSpan = def.defaultColSpan;
+      item.height = def.defaultHeight;
+    } else {
+      item.colSpan = clamp(preset.colSpan, def.minColSpan, MAX_COL_SPAN);
+      item.height = clamp(preset.height, MIN_HEIGHT, MAX_HEIGHT);
+    }
+    saveLayout();
+    applyLayout();
+    notify(`「${item.customTitle || def.title}」を ${preset.label} に変更しました`);
   }
 
   function setupResizeHandle(el, handle, def) {
@@ -466,7 +540,8 @@ const WidgetManager = (() => {
       const startX = e.clientX;
       const startY = e.clientY;
       const startRect = el.getBoundingClientRect();
-      const colWidth = canvas.getBoundingClientRect().width / 12;
+      const startBodyHeight = item.height ? Number(item.height) : getWidgetBodyHeight(el);
+      const colWidth = canvas.getBoundingClientRect().width / MAX_COL_SPAN;
 
       el.classList.add("is-resizing");
       handle.setPointerCapture(e.pointerId);
@@ -474,8 +549,8 @@ const WidgetManager = (() => {
       const onMove = (ev) => {
         const dx = ev.clientX - startX;
         const dy = ev.clientY - startY;
-        const nextCols = clamp(Math.round((startRect.width + dx) / colWidth), def.minColSpan, 12);
-        const nextHeight = Math.max(120, Math.round((startRect.height + dy) / 16) * 16);
+        const nextCols = clamp(Math.round((startRect.width + dx) / colWidth), def.minColSpan, MAX_COL_SPAN);
+        const nextHeight = clamp(Math.round((startBodyHeight + dy) / 16) * 16, MIN_HEIGHT, MAX_HEIGHT);
 
         item.colSpan = nextCols;
         item.height = nextHeight;
@@ -498,7 +573,7 @@ const WidgetManager = (() => {
 
   function setupDragAndDrop(el, id) {
     el.addEventListener("dragstart", (e) => {
-      if (!isEditMode || el.classList.contains("is-resizing")) {
+      if (!isEditMode || el.classList.contains("is-resizing") || e.target.closest("select, button, input, textarea")) {
         e.preventDefault();
         return;
       }
@@ -577,8 +652,15 @@ const WidgetManager = (() => {
   function applyItemStyle(el, item) {
     const def = getDef(item.id);
     el.style.setProperty("--col-span", String(item.colSpan));
-    el.style.minHeight = item.height ? `${item.height}px` : "";
+    if (item.height) {
+      el.style.setProperty("--widget-height", `${item.height}px`);
+    } else {
+      el.style.removeProperty("--widget-height");
+    }
+    el.style.minHeight = "";
     el.classList.toggle("has-custom-height", Boolean(item.height));
+    el.classList.toggle("is-compact-width", item.colSpan <= 3);
+    el.classList.toggle("is-compact-height", Boolean(item.height && item.height <= 180));
     el.classList.toggle("is-title-hidden", Boolean(item.hideTitle));
 
     const displayTitle = item.customTitle || (def ? def.title : "");
@@ -600,6 +682,14 @@ const WidgetManager = (() => {
     const badge = el.querySelector("[data-size-badge]");
     if (badge) {
       badge.textContent = item.height ? `${item.colSpan}/12 · ${item.height}px` : `${item.colSpan}/12`;
+    }
+
+    const presetSelect = el.querySelector("[data-size-preset]");
+    if (presetSelect) {
+      const matched = SIZE_PRESETS.find(
+        (p) => p.id !== "auto" && p.colSpan === item.colSpan && p.height === item.height
+      );
+      presetSelect.value = matched ? matched.id : "";
     }
   }
 

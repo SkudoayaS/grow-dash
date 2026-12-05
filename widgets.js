@@ -110,6 +110,16 @@ const WidgetManager = (() => {
       defaultVisible: false,
     },
     {
+      id: "url-gallery",
+      title: "URLライブラリ（タイル式）",
+      desc: "Webサイトや記事のURLをOGPサムネイル付きタイルで保存・フォルダ／カテゴリー管理",
+      category: "ツール",
+      defaultColSpan: 12,
+      minColSpan: MIN_COL_SPAN,
+      defaultHeight: null,
+      defaultVisible: false,
+    },
+    {
       id: "ga4-realtime",
       title: "GA4 リアルタイムマップ",
       desc: "直近30分のリアルタイム訪問者数とアクセス地域をダーク地図で表示",

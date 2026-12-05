@@ -3280,3 +3280,59 @@ body.is-dash-locked #renameCurrentDashBtn {
     align-items: flex-start;
   }
 }
+
+/* URLライブラリ（タイル式）固有スタイル */
+.url-tile-fallback {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  background: radial-gradient(circle at 30% 25%, rgba(56, 189, 248, 0.16), rgba(168, 85, 247, 0.12) 55%, rgba(10, 8, 28, 0.92));
+}
+
+.url-tile-thumb.is-fallback .url-tile-fallback {
+  display: flex;
+}
+
+.url-tile-fallback-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 4px;
+  object-fit: contain;
+}
+
+.url-tile-fallback-domain {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.url-tile-domain {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 56px);
+}
+
+.url-tile-domain > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.url-domain-favicon {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}

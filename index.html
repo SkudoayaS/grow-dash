@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=20261206a" />
+  <link rel="stylesheet" href="./styles.css?v=20261206b" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -329,6 +329,64 @@
           </article>
         </div>
 
+        <!-- URLライブラリ（タイル式）ウィジェット -->
+        <div class="widget-item" data-widget-id="url-gallery">
+          <article class="glass-card video-gallery-card">
+            <div class="card-header compact video-header-wrap">
+              <div class="video-head-left">
+                <p class="card-kicker">URLライブラリ</p>
+                <span class="source-badge" id="urlCountLabel">0件</span>
+              </div>
+              <div class="video-toolbar">
+                <button type="button" class="video-fav-filter-btn" id="urlToggleAddBtn" title="URL追加フォームを開く">＋ URLを追加</button>
+                <button type="button" class="video-fav-filter-btn" id="urlBulkOpenBtn" title="複数URLをまとめて登録">＋ 一括追加</button>
+                <button type="button" class="video-fav-filter-btn" id="urlRefreshThumbsBtn" title="サムネイル未取得のURLを再取得">🔄 サムネ再取得</button>
+                <button type="button" class="video-fav-filter-btn" id="urlFavFilterBtn" title="お気に入りのみ表示">♡ お気に入り</button>
+                <label class="select-wrap">
+                  <select id="urlSortSelect" aria-label="並び替え">
+                    <option value="newest">新しい順</option>
+                    <option value="clicks-desc">よく開く順</option>
+                    <option value="rating-desc">星評価が高い順</option>
+                    <option value="fav-first">お気に入り優先</option>
+                    <option value="title-asc">タイトル順</option>
+                  </select>
+                </label>
+                <button type="button" class="video-fav-filter-btn" id="urlCatModalBtn" title="カテゴリーで絞り込み・管理">🏷 カテゴリー: すべて</button>
+                <input type="search" id="urlSearchInput" class="text-input video-search-input" placeholder="タイトル・カテゴリー・ドメイン・URLを検索..." />
+              </div>
+            </div>
+
+            <form class="video-add-form" id="urlAddForm" hidden>
+              <input type="url" id="urlUrlInput" class="text-input" placeholder="保存するURLを貼り付け（https://...）" required />
+              <input type="text" id="urlTitleInput" class="text-input" placeholder="タイトル（空欄で自動取得）" />
+              <select id="urlCategorySelect" class="text-input video-select-input" aria-label="カテゴリー"></select>
+              <select id="urlRatingSelect" class="text-input video-select-input" aria-label="星評価">
+                <option value="0">星評価なし</option>
+                <option value="5">★★★★★ (5)</option>
+                <option value="4">★★★★☆ (4)</option>
+                <option value="3">★★★☆☆ (3)</option>
+                <option value="2">★★☆☆☆ (2)</option>
+                <option value="1">★☆☆☆☆ (1)</option>
+              </select>
+              <input type="url" id="urlThumbInput" class="text-input" placeholder="サムネイル画像URL（任意・空欄でOGP自動取得）" />
+              <div class="video-form-btns">
+                <button type="submit" class="cta-white" id="urlSubmitBtn">追加</button>
+                <button type="button" class="action-btn-sub" id="urlCancelEditBtn" hidden>取消</button>
+              </div>
+            </form>
+
+            <div class="video-folder-row">
+              <div class="video-folder-bar" id="urlFolderBar" role="tablist" aria-label="URLフォルダ"></div>
+              <form class="video-cat-add-form" id="urlFolderAddForm">
+                <input type="text" id="urlNewFolderInput" class="text-input video-cat-input" placeholder="新しいフォルダ名" maxlength="20" />
+                <button type="submit" class="action-btn-sub video-cat-add-btn">＋ フォルダ追加</button>
+              </form>
+            </div>
+
+            <div class="video-tile-grid" id="urlTileGrid"></div>
+          </article>
+        </div>
+
         <!-- GA4 リアルタイムマップウィジェット -->
         <div class="widget-item" data-widget-id="ga4-realtime">
           <article class="glass-card ga4-realtime-card">
@@ -597,6 +655,67 @@
     </div>
   </div>
 
+  <!-- URLライブラリ 一括追加モーダル -->
+  <div class="modal-backdrop" id="urlBulkModal" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-labelledby="urlBulkModalTitle">
+      <div class="modal-head">
+        <h2 id="urlBulkModalTitle">URL 一括追加</h2>
+        <button class="icon-btn modal-close" id="closeUrlBulkBtn" aria-label="閉じる">✕</button>
+      </div>
+      <form id="urlBulkForm">
+        <label class="field-label" for="urlBulkInput">URL（1行に1つ貼り付け）</label>
+        <textarea id="urlBulkInput" class="quick-memo-area video-bulk-textarea" placeholder="https://example.com/article-1&#10;https://example.com/tool-2" required></textarea>
+        <div class="video-bulk-options">
+          <div>
+            <label class="field-label" for="urlBulkFolderSelect">追加先フォルダ</label>
+            <select id="urlBulkFolderSelect" class="text-input video-select-input"></select>
+          </div>
+          <div>
+            <label class="field-label" for="urlBulkCategorySelect">一括カテゴリー</label>
+            <select id="urlBulkCategorySelect" class="text-input video-select-input"></select>
+          </div>
+          <div>
+            <label class="field-label" for="urlBulkRatingSelect">初期の星評価</label>
+            <select id="urlBulkRatingSelect" class="text-input video-select-input">
+              <option value="0">星評価なし</option>
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </div>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="urlBulkSkipDup" checked />
+          <span>すでに登録済みの重複URLはスキップする</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="action-btn-sub" id="cancelUrlBulkBtn">キャンセル</button>
+          <button type="submit" class="cta-white" id="urlBulkSubmitBtn">一括登録する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- URLライブラリ カテゴリー管理・絞り込みモーダル -->
+  <div class="modal-backdrop" id="urlCatModal" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-labelledby="urlCatModalTitle">
+      <div class="modal-head">
+        <h2 id="urlCatModalTitle">カテゴリー絞り込み・管理（URL）</h2>
+        <button class="icon-btn modal-close" id="closeUrlCatModalBtn" aria-label="閉じる">✕</button>
+      </div>
+      <div class="video-cat-modal-tools">
+        <input type="search" id="urlCatSearchInput" class="text-input" placeholder="カテゴリーを検索..." />
+        <form class="video-cat-add-form" id="urlCatAddForm">
+          <input type="text" id="urlNewCatInput" class="text-input" placeholder="新しいカテゴリー名" maxlength="24" />
+          <button type="submit" class="cta-white video-cat-submit-btn">＋ 追加</button>
+        </form>
+      </div>
+      <div class="video-tag-bar video-cat-modal-list" id="urlTagBar" role="group" aria-label="URLカテゴリー絞り込み"></div>
+    </div>
+  </div>
+
   <!-- 動画プレイヤーモーダル -->
   <div class="modal-backdrop" id="videoPlayerModal" hidden>
     <div class="modal-card modal-card-player" role="dialog" aria-modal="true" aria-labelledby="videoPlayerTitle">
@@ -617,9 +736,10 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./gsc-api.js?v=20261204b"></script>
   <script src="./app.js?v=20261205a"></script>
-  <script src="./widgets.js?v=20261206a"></script>
+  <script src="./widgets.js?v=20261206b"></script>
   <script src="./video-widget.js?v=20261204e"></script>
+  <script src="./url-widget.js?v=20261206b"></script>
   <script src="./ga4-realtime-widget.js?v=20261206a"></script>
-  <script src="./cloud-sync.js?v=20261205a"></script>
+  <script src="./cloud-sync.js?v=20261206b"></script>
 </body>
 </html>

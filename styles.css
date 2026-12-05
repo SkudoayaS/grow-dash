@@ -1945,6 +1945,19 @@ body.is-dash-locked #renameCurrentDashBtn {
   border-radius: 10px;
 }
 
+.video-folder-chip-wrap[draggable="true"] {
+  cursor: grab;
+}
+
+.video-folder-chip-wrap.is-dragging {
+  opacity: 0.45;
+}
+
+.video-folder-chip-wrap.is-drag-over {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
 .video-folder-chip-wrap .video-folder-tab {
   border: none;
   background: transparent;
@@ -2025,14 +2038,24 @@ body.is-dash-locked #renameCurrentDashBtn {
   padding-right: 6px;
 }
 
+.video-cat-edit-btn,
 .video-cat-del-btn {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.82rem;
-  padding: 4px 8px 4px 2px;
+  font-size: 0.78rem;
+  padding: 4px 5px;
   cursor: pointer;
   line-height: 1;
+}
+
+.video-cat-del-btn {
+  font-size: 0.82rem;
+  padding: 4px 8px 4px 2px;
+}
+
+.video-cat-edit-btn:hover {
+  color: #7dd3fc;
 }
 
 .video-cat-del-btn:hover {

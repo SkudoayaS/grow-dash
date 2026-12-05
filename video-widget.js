@@ -20,6 +20,7 @@ const VideoWidget = (() => {
   let catSearchQuery = "";
   let catModalVideoId = null;
   let editingId = null;
+  let draggingFolderId = null;
   let isExtFetching = false;
   let microlinkRateLimited = false;
   let gasOgpWarned = false;
@@ -354,7 +355,7 @@ const VideoWidget = (() => {
         return `<button type="button" class="video-folder-tab ${cls} ${isActive ? "is-active" : ""}" data-video-folder="${escapeHtml(f.id)}">${f.icon} ${escapeHtml(f.name)} (${cnt})</button>`;
       }
       return `
-        <span class="video-cat-chip-wrap video-folder-chip-wrap ${isActive ? "is-active" : ""}">
+        <span class="video-cat-chip-wrap video-folder-chip-wrap ${isActive ? "is-active" : ""}" draggable="true" data-folder-drag-id="${escapeHtml(f.id)}" title="ドラッグしてフォルダを並べ替え">
           <button type="button" class="video-folder-tab ${isActive ? "is-active" : ""}" data-video-folder="${escapeHtml(f.id)}">📁 ${escapeHtml(f.name)} (${cnt})</button>
           <button type="button" class="video-cat-del-btn" data-del-folder="${escapeHtml(f.id)}" title="フォルダを削除（中の動画はメインへ戻ります）" aria-label="フォルダを削除">×</button>
         </span>`;
@@ -431,9 +432,10 @@ const VideoWidget = (() => {
       ...visibleCats.map(
         (c) => `
         <span class="video-cat-chip-wrap ${activeCategory === c ? "is-active" : ""}">
-          <button type="button" class="video-tag-chip ${activeCategory === c ? "is-active" : ""}" data-video-cat="${escapeHtml(c)}">
-            ${escapeHtml(c)} (${counts.get(c) || 0})
+          <button type="button" class="video-tag-chip ${activeCategory === c ? "is-active" : ""}" data-video-cat="${escapeHtml(c)}" title="${activeCategory === c ? "もう一度クリックで選択解除" : "このカテゴリーで絞り込む"}">
+            ${activeCategory === c ? "✓ " : ""}${escapeHtml(c)} (${counts.get(c) || 0})
           </button>
+          <button type="button" class="video-cat-edit-btn" data-rename-cat="${escapeHtml(c)}" title="カテゴリー名を変更" aria-label="カテゴリー名を変更">✎</button>
           <button type="button" class="video-cat-del-btn" data-del-cat="${escapeHtml(c)}" title="カテゴリーを削除" aria-label="カテゴリーを削除">×</button>
         </span>`
       ),
@@ -1083,6 +1085,51 @@ const VideoWidget = (() => {
       renderAll();
     });
 
+    folderBar?.addEventListener("dragstart", (e) => {
+      const wrap = e.target.closest("[data-folder-drag-id]");
+      if (!wrap) return;
+      draggingFolderId = wrap.dataset.folderDragId;
+      wrap.classList.add("is-dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", draggingFolderId);
+    });
+
+    folderBar?.addEventListener("dragend", () => {
+      draggingFolderId = null;
+      folderBar.querySelectorAll(".is-dragging, .is-drag-over").forEach((el) => {
+        el.classList.remove("is-dragging", "is-drag-over");
+      });
+    });
+
+    folderBar?.addEventListener("dragover", (e) => {
+      const wrap = e.target.closest("[data-folder-drag-id]");
+      if (!wrap || !draggingFolderId || wrap.dataset.folderDragId === draggingFolderId) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      wrap.classList.add("is-drag-over");
+    });
+
+    folderBar?.addEventListener("dragleave", (e) => {
+      const wrap = e.target.closest("[data-folder-drag-id]");
+      if (wrap) wrap.classList.remove("is-drag-over");
+    });
+
+    folderBar?.addEventListener("drop", (e) => {
+      const wrap = e.target.closest("[data-folder-drag-id]");
+      if (!wrap || !draggingFolderId) return;
+      const toId = wrap.dataset.folderDragId;
+      if (toId === draggingFolderId) return;
+      e.preventDefault();
+      wrap.classList.remove("is-drag-over");
+      const fromIdx = customFolders.findIndex((f) => f.id === draggingFolderId);
+      const toIdx = customFolders.findIndex((f) => f.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return;
+      const [moved] = customFolders.splice(fromIdx, 1);
+      customFolders.splice(toIdx, 0, moved);
+      saveCustomFolders();
+      renderAll();
+    });
+
     const openCatModal = (videoId = null) => {
       catModalVideoId = videoId;
       catSearchQuery = "";
@@ -1142,6 +1189,30 @@ const VideoWidget = (() => {
         }
         return;
       }
+      const renameBtn = e.target.closest("[data-rename-cat]");
+      if (renameBtn) {
+        const oldName = renameBtn.dataset.renameCat;
+        const nextRaw = window.prompt("カテゴリー名を変更", oldName);
+        if (nextRaw === null) return;
+        const newName = nextRaw.trim();
+        if (!newName || newName === oldName) return;
+        if (categories.includes(newName)) {
+          categories = categories.filter((c) => c !== oldName);
+        } else {
+          categories = categories.map((c) => (c === oldName ? newName : c));
+        }
+        videos.forEach((v) => {
+          if ((v.categories || []).includes(oldName)) {
+            v.categories = [...new Set(v.categories.map((c) => (c === oldName ? newName : c)))];
+          }
+        });
+        if (activeCategory === oldName) activeCategory = newName;
+        saveCategories();
+        saveVideos();
+        renderAll();
+        notify(`カテゴリー名を「${newName}」に変更しました`);
+        return;
+      }
       const delBtn = e.target.closest("[data-del-cat]");
       if (delBtn) {
         const name = delBtn.dataset.delCat;
@@ -1158,7 +1229,8 @@ const VideoWidget = (() => {
       }
       const chip = e.target.closest("[data-video-cat]");
       if (!chip) return;
-      activeCategory = chip.dataset.videoCat;
+      const nextCat = chip.dataset.videoCat;
+      activeCategory = activeCategory === nextCat && nextCat !== "all" ? "all" : nextCat;
       renderAll();
       closeCatModal();
     });

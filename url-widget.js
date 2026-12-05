@@ -20,6 +20,7 @@ const UrlWidget = (() => {
   let catSearchQuery = "";
   let catModalItemId = null;
   let editingId = null;
+  let draggingFolderId = null;
   let isExtFetching = false;
 
   function normalizeCats(item) {
@@ -273,26 +274,20 @@ const UrlWidget = (() => {
     const tabs = allFolders.map((f) => {
       const count = counts.get(f.id) || 0;
       const isActive = activeFolder === f.id;
-      const isArchived = f.id === "archived";
+      const cls = f.id === "archived" ? "is-deleted-tab" : "";
+      if (f.system) {
+        return `<button type="button" class="video-folder-tab ${cls} ${isActive ? "is-active" : ""}" data-url-folder="${escapeHtml(f.id)}">${f.icon || "📁"} ${escapeHtml(f.name)} (${count})</button>`;
+      }
       return `
-        <div class="video-folder-tab-wrap ${isActive ? "is-active" : ""} ${isArchived ? "is-deleted-tab" : ""}">
-          <button type="button" class="video-folder-tab" data-url-folder="${escapeHtml(f.id)}">
-            <span>${f.icon || "📁"}</span>
-            <span>${escapeHtml(f.name)}</span>
-            <span class="video-folder-count">${count}</span>
-          </button>
-          ${!f.system ? `<button type="button" class="video-folder-del" data-del-url-folder="${escapeHtml(f.id)}" title="フォルダを削除（中のURLはメインへ移動）" aria-label="フォルダを削除">✕</button>` : ""}
-        </div>`;
+        <span class="video-cat-chip-wrap video-folder-chip-wrap ${isActive ? "is-active" : ""}" draggable="true" data-url-folder-drag-id="${escapeHtml(f.id)}" title="ドラッグしてフォルダを並べ替え">
+          <button type="button" class="video-folder-tab ${isActive ? "is-active" : ""}" data-url-folder="${escapeHtml(f.id)}">📁 ${escapeHtml(f.name)} (${count})</button>
+          <button type="button" class="video-cat-del-btn" data-del-url-folder="${escapeHtml(f.id)}" title="フォルダを削除（中のURLはメインへ移動）" aria-label="フォルダを削除">×</button>
+        </span>`;
     });
 
-    tabs.push(`
-      <div class="video-folder-tab-wrap ${activeFolder === "all" ? "is-active" : ""}">
-        <button type="button" class="video-folder-tab" data-url-folder="all">
-          <span>🌐</span>
-          <span>すべて</span>
-          <span class="video-folder-count">${items.length}</span>
-        </button>
-      </div>`);
+    tabs.push(
+      `<button type="button" class="video-folder-tab ${activeFolder === "all" ? "is-active" : ""}" data-url-folder="all">すべて (${items.length})</button>`
+    );
 
     bar.innerHTML = tabs.join("");
   }
@@ -355,9 +350,12 @@ const UrlWidget = (() => {
       `<button type="button" class="video-tag-chip ${activeCategory === "all" ? "is-active" : ""}" data-url-cat="all">すべて (${folderItems.length})</button>`,
       ...visibleCats.map(
         (c) => `
-          <span class="video-cat-pill ${activeCategory === c ? "is-active" : ""}">
-            <button type="button" class="video-cat-pill-main" data-url-cat="${escapeHtml(c)}">${escapeHtml(c)} (${counts.get(c) || 0})</button>
-            <button type="button" class="video-cat-pill-del" data-del-url-cat="${escapeHtml(c)}" title="カテゴリーを削除" aria-label="カテゴリーを削除">✕</button>
+          <span class="video-cat-chip-wrap ${activeCategory === c ? "is-active" : ""}">
+            <button type="button" class="video-tag-chip ${activeCategory === c ? "is-active" : ""}" data-url-cat="${escapeHtml(c)}" title="${activeCategory === c ? "もう一度クリックで選択解除" : "このカテゴリーで絞り込む"}">
+              ${activeCategory === c ? "✓ " : ""}${escapeHtml(c)} (${counts.get(c) || 0})
+            </button>
+            <button type="button" class="video-cat-edit-btn" data-rename-url-cat="${escapeHtml(c)}" title="カテゴリー名を変更" aria-label="カテゴリー名を変更">✎</button>
+            <button type="button" class="video-cat-del-btn" data-del-url-cat="${escapeHtml(c)}" title="カテゴリーを削除" aria-label="カテゴリーを削除">×</button>
           </span>`
       ),
     ];
@@ -945,6 +943,32 @@ const UrlWidget = (() => {
         return;
       }
 
+      const renameBtn = e.target.closest("[data-rename-url-cat]");
+      if (renameBtn) {
+        const oldName = renameBtn.dataset.renameUrlCat;
+        const nextRaw = window.prompt("カテゴリー名を変更", oldName);
+        if (nextRaw === null) return;
+        const newName = nextRaw.trim();
+        if (!newName || newName === oldName) return;
+        if (categories.includes(newName)) {
+          categories = categories.filter((c) => c !== oldName);
+        } else {
+          categories = categories.map((c) => (c === oldName ? newName : c));
+        }
+        items.forEach((v) => {
+          if ((v.categories || []).includes(oldName)) {
+            v.categories = [...new Set(v.categories.map((c) => (c === oldName ? newName : c)))];
+          }
+        });
+        if (activeCategory === oldName) activeCategory = newName;
+        saveCategories();
+        saveItems();
+        renderCategorySelect("");
+        renderAll();
+        notify(`カテゴリー名を「${newName}」に変更しました`);
+        return;
+      }
+
       const delBtn = e.target.closest("[data-del-url-cat]");
       if (delBtn) {
         const cat = delBtn.dataset.delUrlCat;
@@ -964,7 +988,8 @@ const UrlWidget = (() => {
 
       const catBtn = e.target.closest("[data-url-cat]");
       if (catBtn) {
-        activeCategory = catBtn.dataset.urlCat;
+        const nextCat = catBtn.dataset.urlCat;
+        activeCategory = activeCategory === nextCat && nextCat !== "all" ? "all" : nextCat;
         renderAll();
         closeCatModal();
       }
@@ -988,7 +1013,8 @@ const UrlWidget = (() => {
       notify(`フォルダ「${name}」を作成しました`);
     });
 
-    document.getElementById("urlFolderBar")?.addEventListener("click", (e) => {
+    const urlFolderBar = document.getElementById("urlFolderBar");
+    urlFolderBar?.addEventListener("click", (e) => {
       const delBtn = e.target.closest("[data-del-url-folder]");
       if (delBtn) {
         const fid = delBtn.dataset.delUrlFolder;
@@ -1012,6 +1038,51 @@ const UrlWidget = (() => {
         activeFolder = tabBtn.dataset.urlFolder;
         renderAll();
       }
+    });
+
+    urlFolderBar?.addEventListener("dragstart", (e) => {
+      const wrap = e.target.closest("[data-url-folder-drag-id]");
+      if (!wrap) return;
+      draggingFolderId = wrap.dataset.urlFolderDragId;
+      wrap.classList.add("is-dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", draggingFolderId);
+    });
+
+    urlFolderBar?.addEventListener("dragend", () => {
+      draggingFolderId = null;
+      urlFolderBar.querySelectorAll(".is-dragging, .is-drag-over").forEach((el) => {
+        el.classList.remove("is-dragging", "is-drag-over");
+      });
+    });
+
+    urlFolderBar?.addEventListener("dragover", (e) => {
+      const wrap = e.target.closest("[data-url-folder-drag-id]");
+      if (!wrap || !draggingFolderId || wrap.dataset.urlFolderDragId === draggingFolderId) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      wrap.classList.add("is-drag-over");
+    });
+
+    urlFolderBar?.addEventListener("dragleave", (e) => {
+      const wrap = e.target.closest("[data-url-folder-drag-id]");
+      if (wrap) wrap.classList.remove("is-drag-over");
+    });
+
+    urlFolderBar?.addEventListener("drop", (e) => {
+      const wrap = e.target.closest("[data-url-folder-drag-id]");
+      if (!wrap || !draggingFolderId) return;
+      const toId = wrap.dataset.urlFolderDragId;
+      if (toId === draggingFolderId) return;
+      e.preventDefault();
+      wrap.classList.remove("is-drag-over");
+      const fromIdx = customFolders.findIndex((f) => f.id === draggingFolderId);
+      const toIdx = customFolders.findIndex((f) => f.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return;
+      const [moved] = customFolders.splice(fromIdx, 1);
+      customFolders.splice(toIdx, 0, moved);
+      saveCustomFolders();
+      renderAll();
     });
 
     const grid = document.getElementById("urlTileGrid");

@@ -1,5 +1,6 @@
 // GROW DASH ページと拡張機能バックグラウンドの橋渡し
 document.documentElement.dataset.growdashExt = "1";
+document.documentElement.dataset.growdashExtVer = "1.1.0";
 
 window.addEventListener("message", (event) => {
   if (event.source !== window) return;

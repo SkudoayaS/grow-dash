@@ -871,9 +871,25 @@ const VideoWidget = (() => {
       return true;
     }
 
+    let stopFallbackTimer = null;
+
     function stopExtFetch() {
       const extBtn = document.getElementById("videoExtFetchBtn");
+      if (!document.documentElement.dataset.growdashExtVer) {
+        isExtFetching = false;
+        setExtFetchUI(false);
+        notify("拡張機能が旧版（v1.0.0）のため停止できません。chrome://extensions で拡張機能の再読み込み（↻）をしてページをリロードしてください");
+        return;
+      }
       if (extBtn) extBtn.textContent = "⏹ 停止中...";
+      clearTimeout(stopFallbackTimer);
+      stopFallbackTimer = setTimeout(() => {
+        if (isExtFetching) {
+          isExtFetching = false;
+          setExtFetchUI(false);
+          notify("停止応答がタイムアウトしました。chrome://extensions で拡張機能を再読み込みしてください");
+        }
+      }, 2500);
       window.postMessage({ type: "GROWDASH_STOP_THUMBS" }, window.location.origin);
     }
 
@@ -907,6 +923,7 @@ const VideoWidget = (() => {
         }
         if (isExtFetching) setExtFetchUI(true, msg.done, msg.total);
       } else if (msg.type === "GROWDASH_THUMB_DONE") {
+        clearTimeout(stopFallbackTimer);
         if (!isExtFetching) return;
         isExtFetching = false;
         setExtFetchUI(false);

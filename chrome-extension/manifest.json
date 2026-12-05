@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GROW DASH サムネイル自動取得",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "GROW DASHの動画ライブラリで未取得のサムネイル・タイトルをバックグラウンドタブから自動取得します。",
   "permissions": ["tabs", "scripting"],
   "host_permissions": ["https://*/*", "http://*/*"],

@@ -811,6 +811,9 @@ const WidgetManager = (() => {
     if (emptyNotice) emptyNotice.hidden = locked || visibleCount > 0;
     updateLockView();
     renderLibraryModal();
+    if (!locked && typeof Ga4RealtimeWidget !== "undefined") {
+      requestAnimationFrame(() => Ga4RealtimeWidget.render());
+    }
   }
 
   function hideWidget(id) {

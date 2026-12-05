@@ -1,12 +1,13 @@
 // GA4 リアルタイム＋ダーク地図ウィジェット（Leaflet + GAS経由）
 const Ga4RealtimeWidget = (() => {
   const CONFIG_KEY = "growdash_ga4_config_v1";
+  const GEOCODE_CACHE_KEY = "growdash_ga4_geocode_cache_v1";
   const AUTO_REFRESH_MS = 60000;
   const FETCH_TIMEOUT_MS = 15000;
   const JAPAN_CENTER = [36.2, 138.2];
   const JAPAN_ZOOM = 5;
 
-  // 日本主要都市・47都道府県庁所在地・政令指定都市・世界主要都市の座標辞書
+  // 日本主要都市・東京23区・47都道府県庁所在地・政令指定都市・世界主要都市の座標辞書
   const CITY_COORDS = {
     tokyo: [35.6762, 139.6503, "東京"],
     shinjuku: [35.6938, 139.7034, "新宿"],
@@ -18,44 +19,97 @@ const Ga4RealtimeWidget = (() => {
     shinagawa: [35.6092, 139.7302, "品川区"],
     ota: [35.5614, 139.7161, "大田区"],
     toshima: [35.7261, 139.7166, "豊島区"],
+    bunkyo: [35.7081, 139.7522, "文京区"],
+    taito: [35.7126, 139.78, "台東区"],
+    sumida: [35.7107, 139.8015, "墨田区"],
+    koto: [35.6729, 139.8174, "江東区"],
+    meguro: [35.6415, 139.6982, "目黒区"],
+    nakano: [35.7074, 139.6638, "中野区"],
+    suginami: [35.6995, 139.6364, "杉並区"],
+    kita: [35.7528, 139.7335, "北区"],
+    arakawa: [35.7361, 139.7834, "荒川区"],
+    itabashi: [35.7512, 139.7092, "板橋区"],
+    nerima: [35.7356, 139.6517, "練馬区"],
+    adachi: [35.775, 139.8045, "足立区"],
+    katsushika: [35.7434, 139.8472, "葛飾区"],
+    edogawa: [35.7066, 139.8683, "江戸川区"],
     hachioji: [35.6664, 139.316, "八王子"],
     machida: [35.5467, 139.4469, "町田"],
+    tachikawa: [35.698, 139.4138, "立川"],
+    fuchu: [35.669, 139.4777, "府中"],
+    chofu: [35.6506, 139.5407, "調布"],
+    musashino: [35.7177, 139.5661, "武蔵野"],
+    mitaka: [35.6835, 139.5596, "三鷹"],
     yokohama: [35.4437, 139.638, "横浜"],
     kawasaki: [35.5308, 139.7029, "川崎"],
     sagamihara: [35.5713, 139.3731, "相模原"],
     fujisawa: [35.3391, 139.491, "藤沢"],
+    kamakura: [35.3192, 139.5467, "鎌倉"],
+    yokosuka: [35.2813, 139.6722, "横須賀"],
+    hiratsuka: [35.3274, 139.3497, "平塚"],
+    chigasaki: [35.3339, 139.4046, "茅ヶ崎"],
+    atsugi: [35.4431, 139.3618, "厚木"],
+    odawara: [35.2646, 139.1522, "小田原"],
     osaka: [34.6937, 135.5023, "大阪"],
     sakai: [34.5733, 135.483, "堺"],
     higashiosaka: [34.6793, 135.6009, "東大阪"],
     suita: [34.7612, 135.5156, "吹田"],
     toyonaka: [34.7812, 135.4697, "豊中"],
+    takatsuki: [34.8482, 135.6174, "高槻"],
+    hirakata: [34.8144, 135.6506, "枚方"],
+    ibaraki: [34.8164, 135.5683, "茨木"],
+    yao: [34.6269, 135.6009, "八尾"],
     nagoya: [35.1815, 136.9066, "名古屋"],
     toyota: [35.0824, 137.1563, "豊田"],
     okazaki: [34.9547, 137.1744, "岡崎"],
+    toyohashi: [34.7692, 137.3915, "豊橋"],
+    ichinomiya: [35.3039, 136.8031, "一宮"],
+    kasugai: [35.2475, 136.9722, "春日井"],
     sapporo: [43.0618, 141.3545, "札幌"],
     asahikawa: [43.7706, 142.365, "旭川"],
     hakodate: [41.7687, 140.7288, "函館"],
+    obihiro: [42.9239, 143.1961, "帯広"],
+    kushiro: [42.9849, 144.3814, "釧路"],
     fukuoka: [33.5902, 130.4017, "福岡"],
     kitakyushu: [33.8834, 130.8752, "北九州"],
     kurume: [33.3193, 130.5083, "久留米"],
     kobe: [34.6901, 135.1956, "神戸"],
     himeji: [34.8151, 134.6853, "姫路"],
     nishinomiya: [34.7376, 135.3414, "西宮"],
+    amagasaki: [34.7336, 135.4064, "尼崎"],
+    akashi: [34.6432, 134.9974, "明石"],
+    takarazuka: [34.7998, 135.3602, "宝塚"],
+    itami: [34.7844, 135.4011, "伊丹"],
     kyoto: [35.0116, 135.7681, "京都"],
+    uji: [34.8843, 135.7997, "宇治"],
     saitama: [35.8617, 139.6455, "さいたま"],
     kawaguchi: [35.8077, 139.7242, "川口"],
     kawagoe: [35.9251, 139.4858, "川越"],
+    tokorozawa: [35.7995, 139.4689, "所沢"],
+    koshigaya: [35.8911, 139.7909, "越谷"],
+    soka: [35.8254, 139.8055, "草加"],
+    kasukabe: [35.9753, 139.7524, "春日部"],
+    kumagaya: [36.1473, 139.3886, "熊谷"],
     chiba: [35.6074, 140.1065, "千葉"],
     funabashi: [35.6947, 139.9826, "船橋"],
     matsudo: [35.7876, 139.9032, "松戸"],
     kashiwa: [35.8676, 139.9757, "柏"],
     ichikawa: [35.7219, 139.9311, "市川"],
+    ichihara: [35.498, 140.1155, "市原"],
+    yachiyo: [35.7225, 140.0998, "八千代"],
+    urayasu: [35.6532, 139.902, "浦安"],
+    narashino: [35.6808, 140.0268, "習志野"],
+    nagareyama: [35.8563, 139.9026, "流山"],
     hiroshima: [34.3853, 132.4553, "広島"],
     fukuyama: [34.4859, 133.3623, "福山"],
+    kure: [34.2492, 132.5656, "呉"],
     sendai: [38.2682, 140.8694, "仙台"],
     niigata: [37.9162, 139.0364, "新潟"],
+    nagaoka: [37.4462, 138.8513, "長岡"],
     hamamatsu: [34.7108, 137.7261, "浜松"],
     shizuoka: [34.9756, 138.3828, "静岡"],
+    fuji: [35.1614, 138.6763, "富士"],
+    numazu: [35.0956, 138.8635, "沼津"],
     kumamoto: [32.8031, 130.7079, "熊本"],
     okayama: [34.6551, 133.9195, "岡山"],
     kurashiki: [34.585, 133.772, "倉敷"],
@@ -80,6 +134,7 @@ const Ga4RealtimeWidget = (() => {
     yamagata: [38.2554, 140.3396, "山形"],
     fukushima: [37.7608, 140.4747, "福島"],
     koriyama: [37.4005, 140.3597, "郡山"],
+    iwaki: [37.0504, 140.8877, "いわき"],
     mito: [36.3659, 140.4712, "水戸"],
     tsukuba: [36.0835, 140.0766, "つくば"],
     maebashi: [36.3895, 139.0634, "前橋"],
@@ -88,10 +143,12 @@ const Ga4RealtimeWidget = (() => {
     tsu: [34.7186, 136.5057, "津"],
     yokkaichi: [34.965, 136.6244, "四日市"],
     otsu: [35.0179, 135.8546, "大津"],
+    kusatsu: [35.0185, 135.9606, "草津"],
     fukui: [36.0641, 136.2195, "福井"],
     tottori: [35.5011, 134.2351, "鳥取"],
     matsue: [35.4681, 133.0484, "松江"],
     yamaguchi: [34.1785, 131.4737, "山口"],
+    shimonoseki: [33.9578, 130.9415, "下関"],
     tokushima: [34.0703, 134.5548, "徳島"],
     kochi: [33.5597, 133.5311, "高知"],
     saga: [33.2635, 130.3009, "佐賀"],
@@ -155,6 +212,39 @@ const Ga4RealtimeWidget = (() => {
   let isFetching = false;
   let lastData = SAMPLE_DATA;
   let lastError = "";
+  let geocodeCache = loadGeocodeCache();
+  let geocodeQueueRunning = false;
+  const geocodePendingKeys = new Set();
+
+  function loadGeocodeCache() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(GEOCODE_CACHE_KEY));
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveGeocodeCache() {
+    try {
+      localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify(geocodeCache));
+    } catch {
+      // 無視
+    }
+  }
+
+  function normalizeCityKey(rawCity) {
+    const base = String(rawCity || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[’'`]/g, "")
+      .replace(/[-_]/g, " ")
+      .replace(/\s+/g, " ");
+    if (!base || base === "(not set)") return "";
+    return base
+      .replace(/\s+(special\s+ward|ward|city|town|village|prefecture|metropolis|municipality|ku|shi|cho|machi|mura)$/i, "")
+      .trim();
+  }
 
   function loadConfig() {
     try {
@@ -204,24 +294,87 @@ const Ga4RealtimeWidget = (() => {
   }
 
   function resolveCoord(loc) {
-    const cityKey = String(loc.city || "").trim().toLowerCase();
-    const countryKey = String(loc.country || "").trim().toLowerCase();
-    if (cityKey && cityKey !== "(not set)" && CITY_COORDS[cityKey]) {
-      const [lat, lng, jpName] = CITY_COORDS[cityKey];
-      return { lat, lng, label: jpName, sub: loc.city, isCountryFallback: false };
+    const rawCity = String(loc.city || "").trim();
+    const rawCountry = String(loc.country || "").trim();
+    const cityExact = rawCity.toLowerCase();
+    const cityNorm = normalizeCityKey(rawCity);
+    const countryKey = rawCountry.toLowerCase();
+
+    if (cityExact && cityExact !== "(not set)") {
+      const hit = CITY_COORDS[cityExact] || (cityNorm && CITY_COORDS[cityNorm]);
+      if (hit) {
+        const [lat, lng, jpName] = hit;
+        return { lat, lng, label: jpName, sub: rawCity, isCountryFallback: false };
+      }
+      const cacheKey = `${cityNorm || cityExact}|${countryKey}`;
+      const cached = geocodeCache[cacheKey];
+      if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lng)) {
+        return { lat: cached.lat, lng: cached.lng, label: rawCity, sub: rawCountry, isCountryFallback: false };
+      }
     }
+
     if (countryKey && countryKey !== "(not set)" && COUNTRY_COORDS[countryKey]) {
       const [lat, lng, jpName] = COUNTRY_COORDS[countryKey];
-      const citySuffix = cityKey && cityKey !== "(not set)" ? ` (${loc.city})` : "";
-      return { lat, lng, label: `${jpName}${citySuffix}`, sub: loc.country, isCountryFallback: true };
+      const citySuffix = cityExact && cityExact !== "(not set)" ? ` (${rawCity})` : "";
+      return {
+        lat,
+        lng,
+        label: `${jpName}${citySuffix}`,
+        sub: rawCountry,
+        isCountryFallback: true,
+        needsGeocode: Boolean(cityExact && cityExact !== "(not set)"),
+        geocodeQuery: { city: rawCity, country: rawCountry, cacheKey: `${cityNorm || cityExact}|${countryKey}` },
+      };
     }
     return null;
+  }
+
+  async function resolveUnknownCitiesAsync(queries) {
+    const targets = queries.filter((q) => q && !geocodeCache[q.cacheKey] && !geocodePendingKeys.has(q.cacheKey));
+    if (!targets.length || geocodeQueueRunning) return;
+    geocodeQueueRunning = true;
+    try {
+      let updated = false;
+      for (const q of targets.slice(0, 8)) {
+        geocodePendingKeys.add(q.cacheKey);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+          const searchStr = q.country ? `${q.city}, ${q.country}` : q.city;
+          const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(searchStr)}`;
+          const res = await fetch(url, { headers: { Accept: "application/json" }, signal: controller.signal });
+          if (res.ok) {
+            const arr = await res.json();
+            if (Array.isArray(arr) && arr[0]) {
+              const lat = Number(arr[0].lat);
+              const lng = Number(arr[0].lon);
+              if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                geocodeCache[q.cacheKey] = { lat, lng };
+                saveGeocodeCache();
+                updated = true;
+              }
+            }
+          }
+        } catch {
+          // ネットワークエラー時はフォールバック維持
+        } finally {
+          clearTimeout(timer);
+        }
+        await new Promise((r) => setTimeout(r, 1100));
+      }
+      if (updated) renderUI();
+    } finally {
+      geocodeQueueRunning = false;
+    }
   }
 
   function ensureMap() {
     const container = document.getElementById("ga4RealtimeMap");
     if (!container) return false;
     if (map) return true;
+    if (!isWidgetVisible() || container.clientWidth === 0 || container.clientHeight === 0) {
+      return false;
+    }
     if (typeof window.L === "undefined") {
       container.innerHTML = `<div class="ga4-map-fallback">地図ライブラリ（Leaflet）を読み込めませんでした。ネットワーク接続を確認して再読み込みしてください。</div>`;
       return false;
@@ -273,6 +426,7 @@ const Ga4RealtimeWidget = (() => {
 
     // 同一座標へフォールバックされた地域は合算して見やすく表示
     const grouped = new Map();
+    const geocodeQueries = [];
     let unmappedUsers = 0;
 
     (locations || []).forEach((loc) => {
@@ -282,6 +436,9 @@ const Ga4RealtimeWidget = (() => {
       if (!resolved) {
         unmappedUsers += users;
         return;
+      }
+      if (resolved.needsGeocode && resolved.geocodeQuery) {
+        geocodeQueries.push(resolved.geocodeQuery);
       }
       const key = `${resolved.lat.toFixed(3)},${resolved.lng.toFixed(3)}`;
       const existing = grouped.get(key);
@@ -318,6 +475,10 @@ const Ga4RealtimeWidget = (() => {
         .bindPopup(popupHtml, { className: "ga4-leaflet-popup" })
         .addTo(markerLayer);
     });
+
+    if (geocodeQueries.length) {
+      resolveUnknownCitiesAsync(geocodeQueries);
+    }
 
     return { unmappedUsers };
   }

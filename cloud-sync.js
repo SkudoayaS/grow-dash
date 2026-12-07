@@ -365,11 +365,16 @@ const CloudSync = (() => {
       }
     });
 
-    // 起動時にクラウドの方が新しければ自動取り込み
+    // 起動時にクラウドの方が新しければ自動取り込み（1クリック登録直後はローカル追加分を優先してクラウド保存）
     if (typeof GscApi !== "undefined" && GscApi.isConfigured()) {
-      pullFromCloud(fromLink, !fromLink).finally(() => {
+      if (window.__growdashIncomingAdded && !fromLink) {
         blockAutoPush = false;
-      });
+        pushToCloud(true);
+      } else {
+        pullFromCloud(fromLink, !fromLink).finally(() => {
+          blockAutoPush = false;
+        });
+      }
     } else {
       blockAutoPush = false;
     }

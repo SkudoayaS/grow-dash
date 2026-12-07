@@ -635,7 +635,7 @@ const VideoWidget = (() => {
 
   function buildBookmarkletCode() {
     const base = `${window.location.origin}${window.location.pathname}`;
-    const fn = `(function(){var u=location.href,m=function(s){var e=document.querySelector(s);return e?e.getAttribute('content')||e.getAttribute('poster')||'':''},t=m('meta[property="og:title"]')||m('meta[name="twitter:title"]')||document.title||u,i=m('meta[property="og:image:secure_url"]')||m('meta[property="og:image"]')||m('meta[name="twitter:image"]')||m('video[poster]');if(i&&i.indexOf('//')===0)i='https:'+i;else if(i&&i.indexOf('/')===0)i=location.origin+i;var pc=function(r){if(!r)return 0;var s=String(r).replace(/[\\s,]/g,''),x=s.match(/(\\d+(?:\\.\\d+)?)(億|万|[KMB])?/i);if(!x)return 0;var n=parseFloat(x[1]),k=(x[2]||'').toUpperCase();if(k==='億')n*=1e8;else if(k==='万')n*=1e4;else if(k==='K')n*=1e3;else if(k==='M')n*=1e6;else if(k==='B')n*=1e9;return Math.round(n)||0;};var v=pc(m('meta[itemprop="interactionCount"]'));if(!v){var b=(document.body.innerText||'').slice(0,15000),vm=b.match(/(\\d[\\d,.]*(?:\\.\\d+)?\\s*(?:億|万|[KMB])?)\\s*(?:回視聴|回再生|再生|views?)/i)||b.match(/(?:再生回数|視聴回数|閲覧数|views?)\\s*[:：]?\\s*(\\d[\\d,.]*(?:\\.\\d+)?\\s*(?:億|万|[KMB])?)/i);if(vm&&vm[1])v=pc(vm[1]);}window.open('${base}?addVideo='+encodeURIComponent(u)+'&title='+encodeURIComponent(t)+'&thumb='+encodeURIComponent(i)+'&views='+v,'_blank');})();`;
+    const fn = `(function(){var u=location.href,m=function(s){var e=document.querySelector(s);return e?e.getAttribute('content')||e.getAttribute('poster')||'':''},t=m('meta[property="og:title"]')||m('meta[name="twitter:title"]')||document.title||u,i=m('meta[property="og:image:secure_url"]')||m('meta[property="og:image"]')||m('meta[name="twitter:image"]')||m('video[poster]');if(i&&i.indexOf('//')===0)i='https:'+i;else if(i&&i.indexOf('/')===0)i=location.origin+i;var pc=function(r){if(!r)return 0;var s=String(r).replace(/[\\s,]/g,''),x=s.match(/(\\d+(?:\\.\\d+)?)(\\u5104|\\u4e07|[KMB])?/i);if(!x)return 0;var n=parseFloat(x[1]),k=(x[2]||'').toUpperCase();if(k==='\\u5104')n*=1e8;else if(k==='\\u4e07')n*=1e4;else if(k==='K')n*=1e3;else if(k==='M')n*=1e6;else if(k==='B')n*=1e9;return Math.round(n)||0;};var v=pc(m('meta[itemprop="interactionCount"]'));if(!v){var b=(document.body&&document.body.innerText||'').slice(0,15000),vm=b.match(/(\\d[\\d,.]*(?:\\.\\d+)?\\s*(?:\\u5104|\\u4e07|[KMB])?)\\s*(?:\\u56de\\u8996\\u8074|\\u56de\\u518d\\u751f|\\u518d\\u751f|views?)/i)||b.match(/(?:\\u518d\\u751f\\u56de\\u6570|\\u8996\\u8074\\u56de\\u6570|\\u95b2\\u89a7\\u6570|views?)\\s*[:\\uff1a]?\\s*(\\d[\\d,.]*(?:\\.\\d+)?\\s*(?:\\u5104|\\u4e07|[KMB])?)/i);if(vm&&vm[1])v=pc(vm[1]);}var d='${base}?addVideo='+encodeURIComponent(u)+'&title='+encodeURIComponent(t)+'&thumb='+encodeURIComponent(i)+'&views='+v;var w=window.open(d,'_blank');if(!w)location.href=d;})();`;
     return `javascript:${fn}`;
   }
 
@@ -676,6 +676,7 @@ const VideoWidget = (() => {
       notify(`「${title}」を動画ライブラリに追加しました`);
     }
 
+    window.__growdashIncomingAdded = true;
     // URLからクエリパラメータを消してスッキリさせる
     const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
     window.history.replaceState({}, "", cleanUrl);

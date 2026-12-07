@@ -589,6 +589,64 @@ const UrlWidget = (() => {
     if (modal) modal.hidden = true;
   }
 
+  function buildBookmarkletCode() {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const fn = `(function(){var u=location.href,m=function(s){var e=document.querySelector(s);return e?e.getAttribute('content')||e.getAttribute('href')||'':''},t=m('meta[property="og:title"]')||m('meta[name="twitter:title"]')||document.title||u,i=m('meta[property="og:image:secure_url"]')||m('meta[property="og:image"]')||m('meta[name="twitter:image"]')||m('meta[name="twitter:image:src"]')||m('link[rel="image_src"]');if(i&&i.indexOf('//')===0)i='https:'+i;else if(i&&i.indexOf('/')===0)i=location.origin+i;var d='${base}?addUrl='+encodeURIComponent(u)+'&title='+encodeURIComponent(t)+'&thumb='+encodeURIComponent(i);var w=window.open(d,'_blank');if(!w)location.href=d;})();`;
+    return `javascript:${fn}`;
+  }
+
+  function openBookmarkletModal() {
+    const link = document.getElementById("urlBookmarkletLink");
+    if (link) link.href = buildBookmarkletCode();
+    const modal = document.getElementById("urlBookmarkletModal");
+    if (modal) modal.hidden = false;
+  }
+
+  function closeBookmarkletModal() {
+    const modal = document.getElementById("urlBookmarkletModal");
+    if (modal) modal.hidden = true;
+  }
+
+  function handleIncomingUrlParam() {
+    const params = new URLSearchParams(window.location.search);
+    const rawUrl = params.get("addUrl");
+    if (!rawUrl) return;
+    const info = parseSiteUrl(rawUrl);
+    if (!info) return;
+
+    const title = (params.get("title") || "").trim() || info.fallbackTitle;
+    const thumb = (params.get("thumb") || "").trim() || info.thumb || "";
+    const existing = items.find((v) => v.url === info.url);
+
+    if (existing) {
+      if (thumb) existing.thumb = thumb;
+      if (title && title !== info.fallbackTitle) existing.title = title;
+      saveItems();
+      notify(`登録済みURL「${existing.title}」の情報を更新しました`);
+    } else {
+      items.unshift({
+        id: `url_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        url: info.url,
+        title,
+        domain: info.domain,
+        favicon: info.favicon,
+        thumb,
+        folder: "main",
+        categories: [],
+        favorite: false,
+        rating: 0,
+        clicks: 0,
+        createdAt: Date.now(),
+      });
+      saveItems();
+      notify(`「${title}」をURLライブラリに追加しました`);
+    }
+
+    window.__growdashIncomingAdded = true;
+    const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
+    window.history.replaceState({}, "", cleanUrl);
+  }
+
   function setExtFetchUI(running, done = 0, total = 0) {
     const btn = document.getElementById("urlRefreshThumbsBtn");
     if (!btn) return;
@@ -821,6 +879,7 @@ const UrlWidget = (() => {
     items = loadItems();
     categories = loadCategories();
     customFolders = loadCustomFolders();
+    handleIncomingUrlParam();
 
     renderCategorySelect("");
     renderAll();
@@ -840,6 +899,20 @@ const UrlWidget = (() => {
     document.getElementById("urlCancelEditBtn")?.addEventListener("click", () => resetForm(true));
 
     document.getElementById("urlBulkOpenBtn")?.addEventListener("click", openBulkModal);
+    document.getElementById("urlBookmarkletBtn")?.addEventListener("click", openBookmarkletModal);
+    document.getElementById("closeUrlBookmarkletBtn")?.addEventListener("click", closeBookmarkletModal);
+    document.getElementById("doneUrlBookmarkletBtn")?.addEventListener("click", closeBookmarkletModal);
+    document.getElementById("urlBookmarkletModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "urlBookmarkletModal") closeBookmarkletModal();
+    });
+    document.getElementById("copyUrlBookmarkletBtn")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(buildBookmarkletCode());
+        notify("URL 1クリック登録コードをコピーしました");
+      } catch {
+        notify("コピーに失敗しました。ボタンを右クリックしてリンクをコピーしてください");
+      }
+    });
     document.getElementById("closeUrlBulkBtn")?.addEventListener("click", closeBulkModal);
     document.getElementById("cancelUrlBulkBtn")?.addEventListener("click", closeBulkModal);
     document.getElementById("urlBulkModal")?.addEventListener("click", (e) => {
@@ -1190,6 +1263,7 @@ const UrlWidget = (() => {
       if (e.key === "Escape") {
         closeCatModal();
         closeBulkModal();
+        closeBookmarkletModal();
       }
     });
   }

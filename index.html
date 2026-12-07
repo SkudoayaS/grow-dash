@@ -338,6 +338,7 @@
               </div>
               <div class="video-toolbar">
                 <button type="button" class="video-fav-filter-btn" id="urlToggleAddBtn" title="URL追加フォームを開く">＋ URLを追加</button>
+                <button type="button" class="video-fav-filter-btn" id="urlBookmarkletBtn" title="閲覧中のWebページから1クリック登録するツール">🔖 1クリック登録</button>
                 <button type="button" class="video-fav-filter-btn" id="urlBulkOpenBtn" title="複数URLをまとめて登録">＋ 一括追加</button>
                 <button type="button" class="video-fav-filter-btn" id="urlRefreshThumbsBtn" title="Chrome拡張機能で未取得URLのサムネイル・タイトルを自動取得（実行中に再クリックで停止）">🌐 ブラウザ自動取得</button>
                 <button type="button" class="video-fav-filter-btn" id="urlFavFilterBtn" title="お気に入りのみ表示">♡ お気に入り</button>
@@ -715,6 +716,27 @@
     </div>
   </div>
 
+  <!-- URL 1クリック登録（ブックマークレット）モーダル -->
+  <div class="modal-backdrop" id="urlBookmarkletModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="urlBookmarkletTitle">
+      <div class="modal-head">
+        <h2 id="urlBookmarkletTitle">1クリックURL登録（ブックマークレット）</h2>
+        <button class="icon-btn modal-close" id="closeUrlBookmarkletBtn" aria-label="閉じる">✕</button>
+      </div>
+      <p class="field-help widget-modal-lead">
+        ブラウザで保存したいWebページを開いた状態で下のブックマークを押すだけで、<strong>URL・タイトル・OGPサムネイル</strong>をそのままURLライブラリへ自動登録できます。
+      </p>
+      <div class="bookmarklet-box">
+        <a id="urlBookmarkletLink" class="cta-white" href="#">🔖 GROW DASHにURL追加</a>
+        <p class="field-help">↑ このボタンをブラウザのブックマークバーへドラッグ＆ドロップしてください（スマホの場合は下の「コードをコピー」からブックマークURLに貼り付け）。</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="action-btn-sub" id="copyUrlBookmarkletBtn">コードをコピー</button>
+        <button type="button" class="cta-white" id="doneUrlBookmarkletBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 動画プレイヤーモーダル -->
   <div class="modal-backdrop" id="videoPlayerModal" hidden>
     <div class="modal-card modal-card-player" role="dialog" aria-modal="true" aria-labelledby="videoPlayerTitle">
@@ -736,9 +758,9 @@
   <script src="./gsc-api.js?v=20261204b"></script>
   <script src="./app.js?v=20261205a"></script>
   <script src="./widgets.js?v=20261206d"></script>
-  <script src="./video-widget.js?v=20261206g"></script>
-  <script src="./url-widget.js?v=20261206g"></script>
+  <script src="./video-widget.js?v=20261208a"></script>
+  <script src="./url-widget.js?v=20261208a"></script>
   <script src="./ga4-realtime-widget.js?v=20261206d"></script>
-  <script src="./cloud-sync.js?v=20261206b"></script>
+  <script src="./cloud-sync.js?v=20261208a"></script>
 </body>
 </html>

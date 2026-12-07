@@ -371,7 +371,7 @@ const UrlWidget = (() => {
     return [1, 2, 3, 4, 5]
       .map(
         (n) =>
-          `<button type="button" class="video-star-btn ${n <= rating ? "is-on" : ""}" data-rate-url="${escapeHtml(itemId)}" data-star="${n}" title="${n}つ星（同じ星で解除）" aria-label="${n}つ星">★</button>`
+          `<button type="button" class="star-btn ${n <= rating ? "is-filled" : ""}" data-rate-url="${escapeHtml(itemId)}" data-star="${n}" title="${n}つ星（同じ星で解除）" aria-label="${n}つ星">★</button>`
       )
       .join("");
   }

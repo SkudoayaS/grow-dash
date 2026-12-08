@@ -3442,11 +3442,12 @@ body.is-dash-locked #renameCurrentDashBtn {
 }
 
 .nav-folder-toggle {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 54px 8px 10px;
+  gap: 5px;
+  padding: 8px 4px 8px 8px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
@@ -3492,7 +3493,23 @@ body.is-dash-locked #renameCurrentDashBtn {
   flex-shrink: 0;
 }
 
-.nav-folder-head:hover .nav-folder-actions {
+.nav-folder-actions {
+  position: static;
+  transform: none;
+  flex-shrink: 0;
+  padding-right: 6px;
+  gap: 2px;
+  opacity: 0.72;
+}
+
+.nav-folder-actions .nav-mini-btn {
+  width: 22px;
+  height: 22px;
+  font-size: 0.7rem;
+}
+
+.nav-folder-head:hover .nav-folder-actions,
+.nav-folder-head:focus-within .nav-folder-actions {
   opacity: 1;
 }
 

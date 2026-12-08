@@ -3412,10 +3412,23 @@ body.is-dash-locked #renameCurrentDashBtn {
   border-color: rgba(168, 85, 247, 0.35);
 }
 
+.nav-folder-group.is-drag-over {
+  outline: 2px solid #38bdf8;
+  outline-offset: -1px;
+}
+
 .nav-folder-head {
   position: relative;
   display: flex;
   align-items: center;
+  cursor: grab;
+}
+
+.nav-folder-grip {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  opacity: 0.6;
+  flex-shrink: 0;
 }
 
 .nav-folder-head.is-dragging {

@@ -380,19 +380,24 @@ const WidgetManager = (() => {
       parts.push(`<div class="nav-root-dropzone is-empty" data-folder-drop="">ここにドロップでフォルダ外へ移動</div>`);
     }
 
-    folders.forEach((f) => {
+    folders.forEach((f, idx) => {
       const children = store.dashboards.filter((d) => d.folderId === f.id);
       const hasActive = children.some((d) => d.id === store.activeId);
+      const canMoveUp = idx > 0;
+      const canMoveDown = idx < folders.length - 1;
       parts.push(`
         <div class="nav-folder-group ${f.collapsed ? "is-collapsed" : ""} ${hasActive ? "has-active" : ""}" data-dash-folder-id="${escapeAttr(f.id)}">
           <div class="nav-folder-head" data-folder-drop="${escapeAttr(f.id)}" draggable="true" data-drag-folder-id="${escapeAttr(f.id)}">
-            <button type="button" class="nav-folder-toggle" data-toggle-dash-folder="${escapeAttr(f.id)}" title="クリックで開閉 / ダッシュボードをドロップして格納">
+            <button type="button" class="nav-folder-toggle" data-toggle-dash-folder="${escapeAttr(f.id)}" title="クリックで開閉 / ドラッグでフォルダ並べ替え">
+              <span class="nav-folder-grip" aria-hidden="true">⠿</span>
               <span class="nav-folder-caret" aria-hidden="true">${f.collapsed ? "▸" : "▾"}</span>
               <span class="nav-folder-icon" aria-hidden="true">${f.collapsed ? "📁" : "📂"}</span>
               <span class="nav-folder-name">${escapeHtml(f.name)}</span>
               <span class="nav-folder-count">${children.length}</span>
             </button>
             <div class="nav-dash-actions nav-folder-actions">
+              ${canMoveUp ? `<button type="button" class="nav-mini-btn" data-move-folder-up="${escapeAttr(f.id)}" title="フォルダを上へ移動" aria-label="上へ移動">↑</button>` : ""}
+              ${canMoveDown ? `<button type="button" class="nav-mini-btn" data-move-folder-down="${escapeAttr(f.id)}" title="フォルダを下へ移動" aria-label="下へ移動">↓</button>` : ""}
               <button type="button" class="nav-mini-btn" data-rename-dash-folder="${escapeAttr(f.id)}" title="フォルダ名を変更" aria-label="フォルダ名を変更">✎</button>
               <button type="button" class="nav-mini-btn is-danger" data-delete-dash-folder="${escapeAttr(f.id)}" title="フォルダを削除（中のダッシュボードは残ります）" aria-label="フォルダを削除">✕</button>
             </div>
@@ -481,6 +486,17 @@ const WidgetManager = (() => {
     if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
     const [moved] = store.folders.splice(fromIdx, 1);
     store.folders.splice(toIdx, 0, moved);
+    saveLayout();
+    renderDashboardNav();
+  }
+
+  function moveDashFolderByOffset(folderId, delta) {
+    if (!Array.isArray(store.folders)) return;
+    const idx = store.folders.findIndex((f) => f.id === folderId);
+    const nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= store.folders.length) return;
+    const [moved] = store.folders.splice(idx, 1);
+    store.folders.splice(nextIdx, 0, moved);
     saveLayout();
     renderDashboardNav();
   }
@@ -1285,6 +1301,18 @@ const WidgetManager = (() => {
 
     const navList = document.getElementById("dashboardNavList");
     navList?.addEventListener("click", (e) => {
+      const moveUpBtn = e.target.closest("[data-move-folder-up]");
+      if (moveUpBtn) {
+        e.stopPropagation();
+        moveDashFolderByOffset(moveUpBtn.dataset.moveFolderUp, -1);
+        return;
+      }
+      const moveDownBtn = e.target.closest("[data-move-folder-down]");
+      if (moveDownBtn) {
+        e.stopPropagation();
+        moveDashFolderByOffset(moveDownBtn.dataset.moveFolderDown, 1);
+        return;
+      }
       const toggleFolderBtn = e.target.closest("[data-toggle-dash-folder]");
       if (toggleFolderBtn) {
         toggleDashFolder(toggleFolderBtn.dataset.toggleDashFolder);
@@ -1349,14 +1377,14 @@ const WidgetManager = (() => {
     });
     navList?.addEventListener("dragover", (e) => {
       if (draggingDashFolderId) {
-        const folderHead = e.target.closest(".nav-folder-head[data-drag-folder-id]");
-        if (!folderHead || folderHead.dataset.dragFolderId === draggingDashFolderId) return;
+        const folderGroup = e.target.closest(".nav-folder-group[data-dash-folder-id]");
+        if (!folderGroup || folderGroup.dataset.dashFolderId === draggingDashFolderId) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
         navList.querySelectorAll(".is-drag-over").forEach((n) => {
-          if (n !== folderHead) n.classList.remove("is-drag-over");
+          if (n !== folderGroup) n.classList.remove("is-drag-over");
         });
-        folderHead.classList.add("is-drag-over");
+        folderGroup.classList.add("is-drag-over");
         return;
       }
       if (!draggingDashId) return;
@@ -1381,16 +1409,16 @@ const WidgetManager = (() => {
       }
     });
     navList?.addEventListener("dragleave", (e) => {
-      const target = e.target.closest(".nav-dash-row, [data-folder-drop]");
+      const target = e.target.closest(".nav-dash-row, .nav-folder-group, [data-folder-drop]");
       if (target && !target.contains(e.relatedTarget)) target.classList.remove("is-drag-over");
     });
     navList?.addEventListener("drop", (e) => {
       if (draggingDashFolderId) {
-        const folderHead = e.target.closest(".nav-folder-head[data-drag-folder-id]");
-        if (!folderHead || folderHead.dataset.dragFolderId === draggingDashFolderId) return;
+        const folderGroup = e.target.closest(".nav-folder-group[data-dash-folder-id]");
+        if (!folderGroup || folderGroup.dataset.dashFolderId === draggingDashFolderId) return;
         e.preventDefault();
-        folderHead.classList.remove("is-drag-over");
-        reorderDashFolders(draggingDashFolderId, folderHead.dataset.dragFolderId);
+        folderGroup.classList.remove("is-drag-over");
+        reorderDashFolders(draggingDashFolderId, folderGroup.dataset.dashFolderId);
         return;
       }
       if (!draggingDashId) return;

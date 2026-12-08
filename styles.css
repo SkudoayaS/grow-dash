@@ -3368,3 +3368,138 @@ body.is-dash-locked #renameCurrentDashBtn {
   border-radius: 3px;
   flex-shrink: 0;
 }
+
+/* サイドバー：ダッシュボードフォルダ＆折りたたみ */
+.nav-head-btns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.nav-folder-add-btn {
+  font-size: 0.78rem;
+}
+
+.nav-root-dropzone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nav-root-dropzone.is-empty {
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.nav-root-dropzone.is-drag-over {
+  outline: 2px dashed #38bdf8;
+  border-radius: var(--radius-md);
+}
+
+.nav-folder-group {
+  margin-top: 6px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+
+.nav-folder-group.has-active {
+  border-color: rgba(168, 85, 247, 0.35);
+}
+
+.nav-folder-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.nav-folder-head.is-dragging {
+  opacity: 0.45;
+}
+
+.nav-folder-head.is-drag-over {
+  background: rgba(56, 189, 248, 0.16);
+  outline: 1.5px solid #38bdf8;
+  border-radius: var(--radius-md);
+}
+
+.nav-folder-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 54px 8px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nav-folder-toggle:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+}
+
+.nav-folder-caret {
+  width: 12px;
+  flex-shrink: 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.nav-folder-icon {
+  font-size: 0.84rem;
+  flex-shrink: 0;
+}
+
+.nav-folder-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-folder-count {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.nav-folder-head:hover .nav-folder-actions {
+  opacity: 1;
+}
+
+.nav-folder-children {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 6px 6px 14px;
+}
+
+.nav-folder-children[hidden] {
+  display: none;
+}
+
+.nav-folder-empty {
+  margin: 2px 0;
+  padding: 6px 8px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  text-align: center;
+}

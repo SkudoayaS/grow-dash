@@ -3,6 +3,8 @@ const WidgetManager = (() => {
   const LAYOUT_KEY = "growdash_layout_v1";
   const DASHBOARDS_KEY = "growdash_dashboards_v1";
   const PIN_HASH_KEY = "growdash_pin_hash_v1";
+  const PIN_UNLOCK_UNTIL_KEY = "growdash_pin_unlock_until_v1";
+  const PIN_UNLOCK_DURATION_MS = 15 * 60 * 1000;
   const MEMO_KEY = "growdash_widget_memo_v1";
   const LINKS_KEY = "growdash_widget_links_v1";
 
@@ -136,13 +138,14 @@ const WidgetManager = (() => {
     { title: "Google Cloud Console", url: "https://console.cloud.google.com/" },
   ];
 
-  let store = { activeId: "", dashboards: [] };
+  let store = { activeId: "", dashboards: [], folders: [] };
   let layout = [];
   let isEditMode = false;
   let draggingId = null;
   let draggingDashId = null;
+  let draggingDashFolderId = null;
   let dashModalMode = { type: "create", targetId: null };
-  let unlockedDashIds = new Set();
+  let pinRelockTimer = null;
 
   function getSavedPinHash() {
     try {
@@ -154,6 +157,51 @@ const WidgetManager = (() => {
 
   function hasPin() {
     return Boolean(getSavedPinHash());
+  }
+
+  function getPinUnlockUntil() {
+    try {
+      return Number(localStorage.getItem(PIN_UNLOCK_UNTIL_KEY) || 0) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function isPinSessionUnlocked() {
+    return getPinUnlockUntil() > Date.now();
+  }
+
+  function schedulePinRelockTimer() {
+    clearTimeout(pinRelockTimer);
+    pinRelockTimer = null;
+    const remaining = getPinUnlockUntil() - Date.now();
+    if (remaining <= 0) return;
+    pinRelockTimer = setTimeout(() => {
+      clearPinSession();
+      renderSettingsModal();
+      applyLayout();
+      notify("15分経過したため、鍵付きダッシュボードを再ロックしました");
+    }, remaining + 200);
+  }
+
+  function unlockPinSession() {
+    const until = Date.now() + PIN_UNLOCK_DURATION_MS;
+    try {
+      localStorage.setItem(PIN_UNLOCK_UNTIL_KEY, String(until));
+    } catch {
+      // 無視
+    }
+    schedulePinRelockTimer();
+  }
+
+  function clearPinSession() {
+    clearTimeout(pinRelockTimer);
+    pinRelockTimer = null;
+    try {
+      localStorage.removeItem(PIN_UNLOCK_UNTIL_KEY);
+    } catch {
+      // 無視
+    }
   }
 
   async function hashPin(pin) {
@@ -179,7 +227,7 @@ const WidgetManager = (() => {
   }
 
   function isDashboardLocked(dash) {
-    return Boolean(dash && dash.locked && hasPin() && !unlockedDashIds.has(dash.id));
+    return Boolean(dash && dash.locked && hasPin() && !isPinSessionUnlocked());
   }
 
   function getDef(id) {
@@ -235,16 +283,28 @@ const WidgetManager = (() => {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed?.dashboards) && parsed.dashboards.length) {
+          const folders = Array.isArray(parsed.folders)
+            ? parsed.folders
+                .filter((f) => f && f.id && String(f.name || "").trim())
+                .map((f) => ({
+                  id: String(f.id),
+                  name: String(f.name).trim(),
+                  collapsed: Boolean(f.collapsed),
+                }))
+            : [];
+          const folderIdSet = new Set(folders.map((f) => f.id));
           const dashboards = parsed.dashboards.map((d, idx) => ({
             id: d.id || `dash-${idx + 1}`,
             name: String(d.name || `ダッシュボード ${idx + 1}`).trim() || `ダッシュボード ${idx + 1}`,
             locked: Boolean(d.locked),
+            folderId: d.folderId && folderIdSet.has(d.folderId) ? String(d.folderId) : "",
             layout: normalizeLayout(d.layout),
           }));
           const activeExists = dashboards.some((d) => d.id === parsed.activeId);
           return {
             activeId: activeExists ? parsed.activeId : dashboards[0].id,
             dashboards,
+            folders,
           };
         }
       }
@@ -262,7 +322,8 @@ const WidgetManager = (() => {
     }
     return {
       activeId: "dash-main",
-      dashboards: [{ id: "dash-main", name: "メインダッシュボード", locked: false, layout: initialLayout }],
+      dashboards: [{ id: "dash-main", name: "メインダッシュボード", locked: false, folderId: "", layout: initialLayout }],
+      folders: [],
     };
   }
 
@@ -280,6 +341,21 @@ const WidgetManager = (() => {
     }
   }
 
+  function renderDashRowHtml(d, canDelete) {
+    const isActive = d.id === store.activeId;
+    return `
+      <div class="nav-dash-row ${isActive ? "is-active" : ""}" data-dash-id="${escapeAttr(d.id)}" draggable="true">
+        <button type="button" class="nav-item ${isActive ? "is-active" : ""}" data-select-dash="${escapeAttr(d.id)}" title="ドラッグで並び替え・フォルダ移動 / ダブルクリックで名前変更">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span class="nav-dash-name">${d.locked && hasPin() ? "🔒 " : ""}${escapeHtml(d.name)}</span>
+        </button>
+        <div class="nav-dash-actions">
+          <button type="button" class="nav-mini-btn" data-rename-dash="${escapeAttr(d.id)}" title="名前・フォルダを変更" aria-label="名前・フォルダを変更">✎</button>
+          ${canDelete ? `<button type="button" class="nav-mini-btn is-danger" data-delete-dash="${escapeAttr(d.id)}" title="削除" aria-label="削除">✕</button>` : ""}
+        </div>
+      </div>`;
+  }
+
   function renderDashboardNav() {
     const nav = document.getElementById("dashboardNavList");
     const heading = document.getElementById("dashboardHeading");
@@ -291,30 +367,127 @@ const WidgetManager = (() => {
     if (!nav) return;
 
     const canDelete = store.dashboards.length > 1;
-    nav.innerHTML = store.dashboards
-      .map((d) => {
-        const isActive = d.id === store.activeId;
-        return `
-          <div class="nav-dash-row ${isActive ? "is-active" : ""}" data-dash-id="${escapeAttr(d.id)}" draggable="true">
-            <button type="button" class="nav-item ${isActive ? "is-active" : ""}" data-select-dash="${escapeAttr(d.id)}" title="ドラッグで並び替え / ダブルクリックで名前変更">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-              <span class="nav-dash-name">${d.locked && hasPin() ? "🔒 " : ""}${escapeHtml(d.name)}</span>
+    const folders = Array.isArray(store.folders) ? store.folders : [];
+    const rootDashboards = store.dashboards.filter((d) => !d.folderId);
+
+    const parts = [];
+
+    if (rootDashboards.length) {
+      parts.push(
+        `<div class="nav-root-dropzone" data-folder-drop="">${rootDashboards.map((d) => renderDashRowHtml(d, canDelete)).join("")}</div>`
+      );
+    } else if (folders.length) {
+      parts.push(`<div class="nav-root-dropzone is-empty" data-folder-drop="">ここにドロップでフォルダ外へ移動</div>`);
+    }
+
+    folders.forEach((f) => {
+      const children = store.dashboards.filter((d) => d.folderId === f.id);
+      const hasActive = children.some((d) => d.id === store.activeId);
+      parts.push(`
+        <div class="nav-folder-group ${f.collapsed ? "is-collapsed" : ""} ${hasActive ? "has-active" : ""}" data-dash-folder-id="${escapeAttr(f.id)}">
+          <div class="nav-folder-head" data-folder-drop="${escapeAttr(f.id)}" draggable="true" data-drag-folder-id="${escapeAttr(f.id)}">
+            <button type="button" class="nav-folder-toggle" data-toggle-dash-folder="${escapeAttr(f.id)}" title="クリックで開閉 / ダッシュボードをドロップして格納">
+              <span class="nav-folder-caret" aria-hidden="true">${f.collapsed ? "▸" : "▾"}</span>
+              <span class="nav-folder-icon" aria-hidden="true">${f.collapsed ? "📁" : "📂"}</span>
+              <span class="nav-folder-name">${escapeHtml(f.name)}</span>
+              <span class="nav-folder-count">${children.length}</span>
             </button>
-            <div class="nav-dash-actions">
-              <button type="button" class="nav-mini-btn" data-rename-dash="${escapeAttr(d.id)}" title="名前を変更" aria-label="名前を変更">✎</button>
-              ${canDelete ? `<button type="button" class="nav-mini-btn is-danger" data-delete-dash="${escapeAttr(d.id)}" title="削除" aria-label="削除">✕</button>` : ""}
+            <div class="nav-dash-actions nav-folder-actions">
+              <button type="button" class="nav-mini-btn" data-rename-dash-folder="${escapeAttr(f.id)}" title="フォルダ名を変更" aria-label="フォルダ名を変更">✎</button>
+              <button type="button" class="nav-mini-btn is-danger" data-delete-dash-folder="${escapeAttr(f.id)}" title="フォルダを削除（中のダッシュボードは残ります）" aria-label="フォルダを削除">✕</button>
             </div>
-          </div>`;
-      })
-      .join("");
+          </div>
+          <div class="nav-folder-children" ${f.collapsed ? "hidden" : ""}>
+            ${
+              children.length
+                ? children.map((d) => renderDashRowHtml(d, canDelete)).join("")
+                : `<p class="nav-folder-empty">ドラッグしてここへ追加</p>`
+            }
+          </div>
+        </div>`);
+    });
+
+    nav.innerHTML = parts.join("");
+  }
+
+  function createDashFolder() {
+    const raw = window.prompt("新しいフォルダ名を入力", "");
+    if (raw === null) return;
+    const name = raw.trim();
+    if (!name) return;
+    if (!Array.isArray(store.folders)) store.folders = [];
+    if (store.folders.some((f) => f.name === name)) {
+      notify("同じ名前のフォルダがすでにあります");
+      return;
+    }
+    store.folders.push({ id: `df-${Date.now().toString(36)}`, name, collapsed: false });
+    saveLayout();
+    renderDashboardNav();
+    notify(`フォルダ「${name}」を作成しました`);
+  }
+
+  function renameDashFolder(folderId) {
+    const folder = (store.folders || []).find((f) => f.id === folderId);
+    if (!folder) return;
+    const raw = window.prompt("フォルダ名を変更", folder.name);
+    if (raw === null) return;
+    const name = raw.trim();
+    if (!name || name === folder.name) return;
+    folder.name = name;
+    saveLayout();
+    renderDashboardNav();
+    notify(`フォルダ名を「${name}」に変更しました`);
+  }
+
+  function deleteDashFolder(folderId) {
+    const folder = (store.folders || []).find((f) => f.id === folderId);
+    if (!folder) return;
+    if (!window.confirm(`フォルダ「${folder.name}」を削除しますか？（中のダッシュボードは消えずにフォルダ外へ戻ります）`)) return;
+    store.folders = (store.folders || []).filter((f) => f.id !== folderId);
+    store.dashboards.forEach((d) => {
+      if (d.folderId === folderId) d.folderId = "";
+    });
+    saveLayout();
+    renderDashboardNav();
+    notify(`フォルダ「${folder.name}」を削除しました`);
+  }
+
+  function toggleDashFolder(folderId) {
+    const folder = (store.folders || []).find((f) => f.id === folderId);
+    if (!folder) return;
+    folder.collapsed = !folder.collapsed;
+    saveLayout();
+    renderDashboardNav();
+  }
+
+  function moveDashboardToFolder(dashId, folderId) {
+    const target = store.dashboards.find((d) => d.id === dashId);
+    if (!target) return;
+    const nextFolderId = folderId || "";
+    if (target.folderId === nextFolderId) return;
+    target.folderId = nextFolderId;
+    if (nextFolderId) {
+      const folder = (store.folders || []).find((f) => f.id === nextFolderId);
+      if (folder) folder.collapsed = false;
+    }
+    saveLayout();
+    renderDashboardNav();
+  }
+
+  function reorderDashFolders(fromId, toId) {
+    if (!Array.isArray(store.folders)) return;
+    const fromIdx = store.folders.findIndex((f) => f.id === fromId);
+    const toIdx = store.folders.findIndex((f) => f.id === toId);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    const [moved] = store.folders.splice(fromIdx, 1);
+    store.folders.splice(toIdx, 0, moved);
+    saveLayout();
+    renderDashboardNav();
   }
 
   function switchDashboard(id) {
     const target = store.dashboards.find((d) => d.id === id);
     if (!target) return;
-    if (store.activeId !== target.id) {
-      unlockedDashIds.clear();
-    }
     store.activeId = target.id;
     layout = target.layout;
     if (isDashboardLocked(target) && isEditMode) {
@@ -332,6 +505,20 @@ const WidgetManager = (() => {
     applyLayout();
   }
 
+  function renderDashModalFolderSelect(selectedFolderId = "") {
+    const sel = document.getElementById("dashboardFolderSelect");
+    const wrap = document.getElementById("dashboardFolderWrap");
+    if (!sel) return;
+    const folders = Array.isArray(store.folders) ? store.folders : [];
+    if (wrap) wrap.hidden = folders.length === 0;
+    sel.innerHTML = [
+      `<option value="">なし（フォルダ外）</option>`,
+      ...folders.map(
+        (f) => `<option value="${escapeAttr(f.id)}" ${f.id === selectedFolderId ? "selected" : ""}>📁 ${escapeHtml(f.name)}</option>`
+      ),
+    ].join("");
+  }
+
   function openDashboardModal(type, targetId = null) {
     dashModalMode = { type, targetId };
     const modal = document.getElementById("dashboardModal");
@@ -344,13 +531,16 @@ const WidgetManager = (() => {
     if (type === "rename") {
       const target = store.dashboards.find((d) => d.id === targetId);
       if (!target) return;
-      titleEl.textContent = "ダッシュボード名を変更";
+      titleEl.textContent = "ダッシュボード設定を変更";
       inputEl.value = target.name;
+      renderDashModalFolderSelect(target.folderId || "");
       dupWrap.hidden = true;
       saveBtn.textContent = "保存する";
     } else {
+      const active = getActiveDashboard();
       titleEl.textContent = "新しいダッシュボードを作成";
       inputEl.value = "";
+      renderDashModalFolderSelect(active?.folderId || "");
       dupWrap.hidden = false;
       dupCheck.checked = false;
       saveBtn.textContent = "作成する";
@@ -367,31 +557,45 @@ const WidgetManager = (() => {
     document.getElementById("dashboardModal").hidden = true;
   }
 
-  function createDashboard(name, copyCurrent) {
+  function createDashboard(name, copyCurrent, folderId = "") {
     const id = `dash-${Date.now().toString(36)}`;
     const newLayout = copyCurrent
       ? layout.map((item) => ({ ...item }))
       : createDefaultLayout(true);
-    store.dashboards.push({ id, name, locked: false, layout: newLayout });
+    store.dashboards.push({ id, name, locked: false, folderId: folderId || "", layout: newLayout });
+    if (folderId) {
+      const folder = (store.folders || []).find((f) => f.id === folderId);
+      if (folder) folder.collapsed = false;
+    }
     switchDashboard(id);
     notify(`「${name}」を作成しました${copyCurrent ? "" : "（ウィジェットから項目を追加できます）"}`);
   }
 
-  function renameDashboard(id, name) {
+  function renameDashboard(id, name, folderId) {
     const target = store.dashboards.find((d) => d.id === id);
     if (!target) return;
     target.name = name;
+    if (typeof folderId === "string") {
+      target.folderId = folderId;
+      if (folderId) {
+        const folder = (store.folders || []).find((f) => f.id === folderId);
+        if (folder) folder.collapsed = false;
+      }
+    }
     saveLayout();
     renderDashboardNav();
-    notify(`ダッシュボード名を「${name}」に変更しました`);
+    notify(`ダッシュボード「${name}」を更新しました`);
   }
 
   function reorderDashboards(fromId, toId) {
     const fromIdx = store.dashboards.findIndex((d) => d.id === fromId);
     const toIdx = store.dashboards.findIndex((d) => d.id === toId);
     if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    const toDash = store.dashboards[toIdx];
     const [moved] = store.dashboards.splice(fromIdx, 1);
-    store.dashboards.splice(toIdx, 0, moved);
+    moved.folderId = toDash.folderId || "";
+    const nextToIdx = store.dashboards.findIndex((d) => d.id === toId);
+    store.dashboards.splice(nextToIdx, 0, moved);
     saveLayout();
     renderDashboardNav();
   }
@@ -746,7 +950,14 @@ const WidgetManager = (() => {
     const relockBtn = document.getElementById("relockNowBtn");
     if (curWrap) curWrap.hidden = !configured;
     if (clearBtn) clearBtn.hidden = !configured;
-    if (relockBtn) relockBtn.hidden = !(configured && unlockedDashIds.size > 0);
+    const unlocked = isPinSessionUnlocked();
+    if (relockBtn) {
+      relockBtn.hidden = !(configured && unlocked);
+      if (unlocked) {
+        const remMin = Math.max(1, Math.ceil((getPinUnlockUntil() - Date.now()) / 60000));
+        relockBtn.textContent = `今すぐ再ロック（残り約${remMin}分）`;
+      }
+    }
 
     ["currentPinInput", "newPinInput", "confirmPinInput"].forEach((id) => {
       const el = document.getElementById(id);
@@ -1040,6 +1251,11 @@ const WidgetManager = (() => {
       openSettingsModal();
     });
 
+    schedulePinRelockTimer();
+
+    document.getElementById("addDashFolderBtn")?.addEventListener("click", () => {
+      createDashFolder();
+    });
     document.getElementById("addDashboardBtn")?.addEventListener("click", () => {
       closeMobileDrawer();
       openDashboardModal("create");
@@ -1056,18 +1272,36 @@ const WidgetManager = (() => {
     document.getElementById("dashboardModalForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
       const name = document.getElementById("dashboardNameInput").value.trim();
+      const folderId = document.getElementById("dashboardFolderSelect")?.value || "";
       if (!name) return;
       if (dashModalMode.type === "rename" && dashModalMode.targetId) {
-        renameDashboard(dashModalMode.targetId, name);
+        renameDashboard(dashModalMode.targetId, name, folderId);
       } else {
         const copyCurrent = document.getElementById("duplicateLayoutCheck").checked;
-        createDashboard(name, copyCurrent);
+        createDashboard(name, copyCurrent, folderId);
       }
       closeDashboardModal();
     });
 
     const navList = document.getElementById("dashboardNavList");
     navList?.addEventListener("click", (e) => {
+      const toggleFolderBtn = e.target.closest("[data-toggle-dash-folder]");
+      if (toggleFolderBtn) {
+        toggleDashFolder(toggleFolderBtn.dataset.toggleDashFolder);
+        return;
+      }
+      const renameFolderBtn = e.target.closest("[data-rename-dash-folder]");
+      if (renameFolderBtn) {
+        e.stopPropagation();
+        renameDashFolder(renameFolderBtn.dataset.renameDashFolder);
+        return;
+      }
+      const delFolderBtn = e.target.closest("[data-delete-dash-folder]");
+      if (delFolderBtn) {
+        e.stopPropagation();
+        deleteDashFolder(delFolderBtn.dataset.deleteDashFolder);
+        return;
+      }
       const renameBtn = e.target.closest("[data-rename-dash]");
       if (renameBtn) {
         e.stopPropagation();
@@ -1091,42 +1325,93 @@ const WidgetManager = (() => {
       if (selBtn) openDashboardModal("rename", selBtn.dataset.selectDash);
     });
     navList?.addEventListener("dragstart", (e) => {
-      const row = e.target.closest(".nav-dash-row[data-dash-id]");
-      if (!row || e.target.closest(".nav-mini-btn")) {
+      if (e.target.closest(".nav-mini-btn")) {
         e.preventDefault();
         return;
       }
-      draggingDashId = row.dataset.dashId;
-      row.classList.add("is-dragging");
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", draggingDashId);
+      const row = e.target.closest(".nav-dash-row[data-dash-id]");
+      if (row) {
+        draggingDashId = row.dataset.dashId;
+        draggingDashFolderId = null;
+        row.classList.add("is-dragging");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", draggingDashId);
+        return;
+      }
+      const folderHead = e.target.closest(".nav-folder-head[data-drag-folder-id]");
+      if (folderHead) {
+        draggingDashFolderId = folderHead.dataset.dragFolderId;
+        draggingDashId = null;
+        folderHead.classList.add("is-dragging");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", draggingDashFolderId);
+      }
     });
     navList?.addEventListener("dragover", (e) => {
+      if (draggingDashFolderId) {
+        const folderHead = e.target.closest(".nav-folder-head[data-drag-folder-id]");
+        if (!folderHead || folderHead.dataset.dragFolderId === draggingDashFolderId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        navList.querySelectorAll(".is-drag-over").forEach((n) => {
+          if (n !== folderHead) n.classList.remove("is-drag-over");
+        });
+        folderHead.classList.add("is-drag-over");
+        return;
+      }
       if (!draggingDashId) return;
       const row = e.target.closest(".nav-dash-row[data-dash-id]");
-      if (!row || row.dataset.dashId === draggingDashId) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      navList.querySelectorAll(".nav-dash-row.is-drag-over").forEach((n) => {
-        if (n !== row) n.classList.remove("is-drag-over");
-      });
-      row.classList.add("is-drag-over");
+      if (row && row.dataset.dashId !== draggingDashId) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        navList.querySelectorAll(".is-drag-over").forEach((n) => {
+          if (n !== row) n.classList.remove("is-drag-over");
+        });
+        row.classList.add("is-drag-over");
+        return;
+      }
+      const folderDrop = e.target.closest("[data-folder-drop]");
+      if (folderDrop) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        navList.querySelectorAll(".is-drag-over").forEach((n) => {
+          if (n !== folderDrop) n.classList.remove("is-drag-over");
+        });
+        folderDrop.classList.add("is-drag-over");
+      }
     });
     navList?.addEventListener("dragleave", (e) => {
-      const row = e.target.closest(".nav-dash-row[data-dash-id]");
-      if (row && !row.contains(e.relatedTarget)) row.classList.remove("is-drag-over");
+      const target = e.target.closest(".nav-dash-row, [data-folder-drop]");
+      if (target && !target.contains(e.relatedTarget)) target.classList.remove("is-drag-over");
     });
     navList?.addEventListener("drop", (e) => {
+      if (draggingDashFolderId) {
+        const folderHead = e.target.closest(".nav-folder-head[data-drag-folder-id]");
+        if (!folderHead || folderHead.dataset.dragFolderId === draggingDashFolderId) return;
+        e.preventDefault();
+        folderHead.classList.remove("is-drag-over");
+        reorderDashFolders(draggingDashFolderId, folderHead.dataset.dragFolderId);
+        return;
+      }
       if (!draggingDashId) return;
       const row = e.target.closest(".nav-dash-row[data-dash-id]");
-      if (!row || row.dataset.dashId === draggingDashId) return;
-      e.preventDefault();
-      row.classList.remove("is-drag-over");
-      reorderDashboards(draggingDashId, row.dataset.dashId);
+      if (row && row.dataset.dashId !== draggingDashId) {
+        e.preventDefault();
+        row.classList.remove("is-drag-over");
+        reorderDashboards(draggingDashId, row.dataset.dashId);
+        return;
+      }
+      const folderDrop = e.target.closest("[data-folder-drop]");
+      if (folderDrop) {
+        e.preventDefault();
+        folderDrop.classList.remove("is-drag-over");
+        moveDashboardToFolder(draggingDashId, folderDrop.dataset.folderDrop || "");
+      }
     });
     navList?.addEventListener("dragend", () => {
       draggingDashId = null;
-      navList.querySelectorAll(".nav-dash-row.is-dragging, .nav-dash-row.is-drag-over").forEach((n) => {
+      draggingDashFolderId = null;
+      navList.querySelectorAll(".is-dragging, .is-drag-over").forEach((n) => {
         n.classList.remove("is-dragging", "is-drag-over");
       });
     });
@@ -1182,7 +1467,7 @@ const WidgetManager = (() => {
       store.dashboards.forEach((d) => {
         d.locked = false;
       });
-      unlockedDashIds.clear();
+      clearPinSession();
       saveLayout();
       renderSettingsModal();
       renderDashboardNav();
@@ -1191,7 +1476,7 @@ const WidgetManager = (() => {
     });
 
     document.getElementById("relockNowBtn")?.addEventListener("click", () => {
-      unlockedDashIds.clear();
+      clearPinSession();
       renderSettingsModal();
       applyLayout();
       closeSettingsModal();
@@ -1217,7 +1502,6 @@ const WidgetManager = (() => {
         }
       }
       target.locked = !target.locked;
-      if (target.locked) unlockedDashIds.delete(target.id);
       saveLayout();
       renderSettingsModal();
       renderDashboardNav();
@@ -1238,10 +1522,10 @@ const WidgetManager = (() => {
         inputEl.select();
         return;
       }
-      unlockedDashIds.add(active.id);
+      unlockPinSession();
       if (errEl) errEl.hidden = true;
       applyLayout();
-      notify(`「${active.name}」のロックを解除しました`);
+      notify(`「${active.name}」のロックを解除しました（15分間維持）`);
     });
 
     document.getElementById("editLayoutBtn")?.addEventListener("click", () => setEditMode(!isEditMode));

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=20261206f" />
+  <link rel="stylesheet" href="./styles.css?v=20261208c" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -50,7 +50,10 @@
 
       <div class="nav-section-head">
         <p class="section-label">ダッシュボード</p>
-        <button type="button" class="nav-add-btn" id="addDashboardBtn" title="新しいダッシュボードを追加" aria-label="新しいダッシュボードを追加">＋</button>
+        <div class="nav-head-btns">
+          <button type="button" class="nav-add-btn nav-folder-add-btn" id="addDashFolderBtn" title="ダッシュボード用フォルダを追加" aria-label="フォルダを追加">📁</button>
+          <button type="button" class="nav-add-btn" id="addDashboardBtn" title="新しいダッシュボードを追加" aria-label="新しいダッシュボードを追加">＋</button>
+        </div>
       </div>
       <nav class="nav-list" id="dashboardNavList" aria-label="ダッシュボード一覧"></nav>
 
@@ -484,6 +487,10 @@
       <form id="dashboardModalForm">
         <label class="field-label" for="dashboardNameInput">ダッシュボード名</label>
         <input type="text" id="dashboardNameInput" class="text-input" placeholder="例: SEO分析 / 作業メモ" maxlength="32" required />
+        <div id="dashboardFolderWrap" hidden style="margin-top: 12px;">
+          <label class="field-label" for="dashboardFolderSelect">格納先フォルダ</label>
+          <select id="dashboardFolderSelect" class="text-input"></select>
+        </div>
         <label class="checkbox-row" id="duplicateLayoutWrap">
           <input type="checkbox" id="duplicateLayoutCheck" />
           <span>現在のウィジェット配置をコピーして作成する（オフで空から作成）</span>
@@ -757,7 +764,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./gsc-api.js?v=20261204b"></script>
   <script src="./app.js?v=20261205a"></script>
-  <script src="./widgets.js?v=20261206d"></script>
+  <script src="./widgets.js?v=20261208c"></script>
   <script src="./video-widget.js?v=20261208a"></script>
   <script src="./url-widget.js?v=20261208b"></script>
   <script src="./ga4-realtime-widget.js?v=20261206d"></script>

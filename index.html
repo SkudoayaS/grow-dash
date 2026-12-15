@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=20261215d" />
+  <link rel="stylesheet" href="./styles.css?v=20261216a" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -653,6 +653,48 @@
             </div>
           </article>
         </div>
+
+        <!-- AI 使用量モニター（Gemini / ChatGPT） -->
+        <div class="widget-item" data-widget-id="ai-usage-monitor">
+          <article class="glass-card ai-widget-card">
+            <div class="ai-widget-head">
+              <div>
+                <div class="ai-title-row">
+                  <p class="card-kicker">AI 使用量モニター</p>
+                  <span class="ai-badge">Gemini × ChatGPT</span>
+                </div>
+                <p class="ai-meta-line" id="aiUsageMeta">「最新を取得」で Gemini / OpenAI 使用量を読み込み</p>
+              </div>
+              <div class="ai-head-actions">
+                <button type="button" class="ai-btn-sub" id="aiUsageToggleCfgBtn">⚙ 予算設定</button>
+                <button type="button" class="ai-btn-primary" id="aiUsageRefreshBtn">最新を取得</button>
+              </div>
+            </div>
+
+            <div class="ai-error-banner" id="aiUsageErrorBanner" hidden></div>
+
+            <form class="ai-inline-form ai-usage-cfg-form" id="aiUsageCfgForm" hidden>
+              <label class="ai-usage-cfg-field">
+                <span>Gemini 月間予算(円)</span>
+                <input type="number" id="aiUsageGemBudgetInput" class="text-input" min="0" step="100" value="1000" />
+              </label>
+              <label class="ai-usage-cfg-field">
+                <span>ChatGPT 月間予算(円)</span>
+                <input type="number" id="aiUsageGptBudgetInput" class="text-input" min="0" step="100" value="3000" />
+              </label>
+              <label class="ai-usage-cfg-field">
+                <span>為替(円/$)</span>
+                <input type="number" id="aiUsageRateInput" class="text-input" min="50" max="500" step="1" value="155" />
+              </label>
+              <button type="submit" class="cta-white">保存</button>
+            </form>
+
+            <div class="ai-usage-grid">
+              <section class="ai-usage-subcard" id="aiUsageGeminiCard"></section>
+              <section class="ai-usage-subcard" id="aiUsageChatgptCard"></section>
+            </div>
+          </article>
+        </div>
       </div>
     </main>
   </div>
@@ -984,11 +1026,11 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./gsc-api.js?v=20261204b"></script>
   <script src="./app.js?v=20261205a"></script>
-  <script src="./widgets.js?v=20261215c"></script>
+  <script src="./widgets.js?v=20261216a"></script>
   <script src="./video-widget.js?v=20261208a"></script>
   <script src="./url-widget.js?v=20261208b"></script>
   <script src="./ga4-realtime-widget.js?v=20261206d"></script>
-  <script src="./ai-widgets.js?v=20261215d"></script>
-  <script src="./cloud-sync.js?v=20261215c"></script>
+  <script src="./ai-widgets.js?v=20261216a"></script>
+  <script src="./cloud-sync.js?v=20261216a"></script>
 </body>
 </html>

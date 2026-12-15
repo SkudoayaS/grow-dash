@@ -191,6 +191,16 @@ const WidgetManager = (() => {
       defaultHeight: null,
       defaultVisible: false,
     },
+    {
+      id: "ai-usage-monitor",
+      title: "AI 使用量モニター（Gemini / ChatGPT）",
+      desc: "Gemini APIの回数・トークン・推定コスト自動集計と、ChatGPT（API自動取得＆手動トラッカー）を一元管理",
+      category: "AI",
+      defaultColSpan: 12,
+      minColSpan: MIN_COL_SPAN,
+      defaultHeight: null,
+      defaultVisible: false,
+    },
   ];
 
   const DEFAULT_LINKS = [

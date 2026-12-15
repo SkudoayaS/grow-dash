@@ -6,6 +6,7 @@ const AiWidgets = (() => {
   const READCOACH_STORAGE_KEY = "growdash_ai_readcoach_v1";
   const GACHA_STORAGE_KEY = "growdash_ai_gacha_v1";
   const THINKING_STORAGE_KEY = "growdash_ai_thinking_v1";
+  const USAGE_STORAGE_KEY = "growdash_ai_usage_v1";
   const URL_LIBRARY_KEY = "growdash_widget_urls_v1";
   const VIDEO_LIBRARY_KEY = "growdash_widget_videos_v1";
   const MEMO_STORAGE_KEY = "growdash_widget_memo_v1";
@@ -1848,6 +1849,311 @@ const AiWidgets = (() => {
     return { init };
   })();
 
+  // ============================================================
+  // AI 使用量モニター（Gemini 自動集計 / ChatGPT API & 手動トラッカー）
+  // ============================================================
+  const UsageMonitor = (() => {
+    let state = {
+      jpyPerUsd: 155,
+      geminiBudgetJpy: 1000,
+      chatgptBudgetJpy: 3000,
+      chatgptPlanLabel: "ChatGPT Plus / API",
+      chatgptManualDays: {}, // { "yyyy-MM-dd": count }
+      remote: null,
+      fetchedAt: "",
+    };
+    let busy = false;
+
+    function load() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(USAGE_STORAGE_KEY));
+        if (raw && typeof raw === "object") {
+          state = {
+            jpyPerUsd: Math.max(50, Math.min(500, Number(raw.jpyPerUsd) || 155)),
+            geminiBudgetJpy: Math.max(0, Number(raw.geminiBudgetJpy) || 1000),
+            chatgptBudgetJpy: Math.max(0, Number(raw.chatgptBudgetJpy) || 3000),
+            chatgptPlanLabel: String(raw.chatgptPlanLabel || "ChatGPT Plus / API"),
+            chatgptManualDays: raw.chatgptManualDays && typeof raw.chatgptManualDays === "object" ? raw.chatgptManualDays : {},
+            remote: raw.remote || null,
+            fetchedAt: String(raw.fetchedAt || ""),
+          };
+        }
+      } catch {
+        // 初期状態維持
+      }
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(USAGE_STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        notify("AI使用量設定の保存に失敗しました");
+      }
+    }
+
+    function fmtNum(n) {
+      return Number(n || 0).toLocaleString("ja-JP");
+    }
+
+    function fmtTokens(n) {
+      const num = Number(n || 0);
+      if (num >= 1000000) return `${(num / 1000000).toFixed(2)}M`;
+      if (num >= 1000) return `${(num / 1000).toFixed(1)}k`;
+      return String(num);
+    }
+
+    function fmtJpy(usd) {
+      const jpy = Number(usd || 0) * state.jpyPerUsd;
+      if (jpy < 1 && jpy > 0) return `¥${jpy.toFixed(2)}`;
+      return `¥${Math.round(jpy).toLocaleString("ja-JP")}`;
+    }
+
+    function renderMiniBars(items, valueKey, unitLabel) {
+      if (!Array.isArray(items) || !items.length) return "";
+      const maxVal = Math.max(...items.map((x) => Number(x[valueKey]) || 0), 1);
+      return `<div class="ai-usage-bars">${items
+        .map((x) => {
+          const val = Number(x[valueKey]) || 0;
+          const pct = val > 0 ? Math.max(10, Math.round((val / maxVal) * 100)) : 4;
+          const label = String(x.date || "").slice(5).replace("-", "/");
+          return `
+            <div class="ai-usage-bar-col" title="${escapeHtml(x.date)}: ${escapeHtml(String(val))}${escapeHtml(unitLabel)}">
+              <div class="ai-usage-bar-track"><div class="ai-usage-bar-fill ${val > 0 ? "is-has" : ""}" style="height:${pct}%"></div></div>
+              <span class="ai-usage-bar-lbl">${escapeHtml(label)}</span>
+            </div>`;
+        })
+        .join("")}</div>`;
+    }
+
+    function render() {
+      const metaEl = document.getElementById("aiUsageMeta");
+      const gemCard = document.getElementById("aiUsageGeminiCard");
+      const gptCard = document.getElementById("aiUsageChatgptCard");
+      if (!gemCard || !gptCard) return;
+
+      const todayKey = getDateKey(0);
+      const thisMonth = todayKey.slice(0, 7);
+
+      if (metaEl) {
+        metaEl.textContent = state.fetchedAt
+          ? `${thisMonth} 集計 ・ 最終取得 ${formatShortTime(state.fetchedAt)}`
+          : "「最新を取得」で Gemini / OpenAI 使用量を読み込み";
+      }
+
+      // --- Gemini カード ---
+      const g = state.remote && state.remote.gemini;
+      if (g) {
+        const m = g.month || {};
+        const td = g.today || {};
+        const estJpy = (Number(m.estimatedUsd) || 0) * state.jpyPerUsd;
+        const pct = state.geminiBudgetJpy > 0 ? Math.min(100, Math.round((estJpy / state.geminiBudgetJpy) * 100)) : 0;
+        gemCard.innerHTML = `
+          <div class="ai-usage-card-head">
+            <div class="ai-usage-brand"><span class="ai-usage-dot is-gemini"></span><strong>Gemini API</strong></div>
+            <span class="ai-usage-model">${escapeHtml(g.model || "gemini")}</span>
+          </div>
+          <div class="ai-usage-kpi-row">
+            <div class="ai-usage-kpi">
+              <span class="ai-usage-kpi-lbl">今月トークン</span>
+              <strong class="ai-usage-kpi-val">${escapeHtml(fmtTokens(m.totalTokens))}</strong>
+              <span class="ai-usage-kpi-sub">入力 ${escapeHtml(fmtTokens(m.promptTokens))} / 出力 ${escapeHtml(fmtTokens(m.outputTokens))}</span>
+            </div>
+            <div class="ai-usage-kpi">
+              <span class="ai-usage-kpi-lbl">今月推定コスト</span>
+              <strong class="ai-usage-kpi-val">${escapeHtml(fmtJpy(m.estimatedUsd))}</strong>
+              <span class="ai-usage-kpi-sub">今月 ${fmtNum(m.requests)}回（今日 ${fmtNum(td.requests)}回）</span>
+            </div>
+          </div>
+          <div class="ai-usage-meter-wrap">
+            <div class="ai-usage-meter-head">
+              <span>月間予算目安（¥${fmtNum(state.geminiBudgetJpy)}）</span>
+              <span>${pct}%</span>
+            </div>
+            <div class="ai-usage-meter"><div class="ai-usage-meter-fill is-gemini" style="width:${pct}%"></div></div>
+          </div>
+          ${renderMiniBars(g.recent7 || [], "totalTokens", " tokens")}
+          <div class="ai-usage-links">
+            <a href="https://aistudio.google.com/app/usage" target="_blank" rel="noopener noreferrer">AI Studio 利用状況 ↗</a>
+            <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer">GCP 請求 ↗</a>
+          </div>`;
+      } else {
+        gemCard.innerHTML = `
+          <div class="ai-usage-card-head">
+            <div class="ai-usage-brand"><span class="ai-usage-dot is-gemini"></span><strong>Gemini API</strong></div>
+            <span class="ai-usage-model">自動記録</span>
+          </div>
+          <p class="ai-empty-hint">「最新を取得」を押すと、GROW DASH 経由の Gemini 利用回数・トークン数・推定コストを自動表示します。</p>
+          <div class="ai-usage-links">
+            <a href="https://aistudio.google.com/app/usage" target="_blank" rel="noopener noreferrer">AI Studio 利用状況 ↗</a>
+          </div>`;
+      }
+
+      // --- ChatGPT / OpenAI カード ---
+      const o = state.remote && state.remote.openai;
+      const manualToday = Number(state.chatgptManualDays[todayKey]) || 0;
+      const manualMonth = Object.entries(state.chatgptManualDays)
+        .filter(([k]) => k.startsWith(thisMonth))
+        .reduce((sum, [, v]) => sum + (Number(v) || 0), 0);
+
+      if (o && o.configured && !o.error) {
+        const monthJpy = (Number(o.monthUsd) || 0) * state.jpyPerUsd;
+        const pct = state.chatgptBudgetJpy > 0 ? Math.min(100, Math.round((monthJpy / state.chatgptBudgetJpy) * 100)) : 0;
+        gptCard.innerHTML = `
+          <div class="ai-usage-card-head">
+            <div class="ai-usage-brand"><span class="ai-usage-dot is-chatgpt"></span><strong>ChatGPT / OpenAI API</strong></div>
+            <span class="ai-usage-model">API 自動取得</span>
+          </div>
+          <div class="ai-usage-kpi-row">
+            <div class="ai-usage-kpi">
+              <span class="ai-usage-kpi-lbl">今月利用額</span>
+              <strong class="ai-usage-kpi-val">${escapeHtml(fmtJpy(o.monthUsd))}</strong>
+              <span class="ai-usage-kpi-sub">$${Number(o.monthUsd || 0).toFixed(3)}</span>
+            </div>
+            <div class="ai-usage-kpi">
+              <span class="ai-usage-kpi-lbl">今月トークン</span>
+              <strong class="ai-usage-kpi-val">${escapeHtml(fmtTokens(o.monthTokens))}</strong>
+              <span class="ai-usage-kpi-sub">${fmtNum(o.monthRequests)}回リクエスト</span>
+            </div>
+          </div>
+          <div class="ai-usage-meter-wrap">
+            <div class="ai-usage-meter-head">
+              <span>月間予算（¥${fmtNum(state.chatgptBudgetJpy)}）</span>
+              <span>${pct}%</span>
+            </div>
+            <div class="ai-usage-meter"><div class="ai-usage-meter-fill is-chatgpt" style="width:${pct}%"></div></div>
+          </div>
+          ${renderMiniBars(o.recent7 || [], "usd", " USD")}
+          <div class="ai-usage-links">
+            <a href="https://platform.openai.com/usage" target="_blank" rel="noopener noreferrer">OpenAI Usage ↗</a>
+            <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a>
+          </div>`;
+      } else {
+        const apiNote =
+          o && o.error
+            ? `<div class="ai-usage-note is-warn">${escapeHtml(o.error)}</div>`
+            : `<div class="ai-usage-note">API自動取得する場合：GASプロパティに <code>OPENAI_ADMIN_KEY</code> を追加</div>`;
+        gptCard.innerHTML = `
+          <div class="ai-usage-card-head">
+            <div class="ai-usage-brand"><span class="ai-usage-dot is-chatgpt"></span><strong>ChatGPT</strong></div>
+            <span class="ai-usage-model">手動トラッカー</span>
+          </div>
+          <div class="ai-usage-kpi-row">
+            <div class="ai-usage-kpi">
+              <span class="ai-usage-kpi-lbl">今日の利用回数</span>
+              <strong class="ai-usage-kpi-val">${fmtNum(manualToday)}回</strong>
+              <span class="ai-usage-kpi-sub">今月累計 ${fmtNum(manualMonth)}回</span>
+            </div>
+            <div class="ai-usage-kpi">
+              <span class="ai-usage-kpi-lbl">月額予算目安</span>
+              <strong class="ai-usage-kpi-val">¥${fmtNum(state.chatgptBudgetJpy)}</strong>
+              <span class="ai-usage-kpi-sub">${escapeHtml(state.chatgptPlanLabel)}</span>
+            </div>
+          </div>
+          <div class="ai-usage-manual-row">
+            <button type="button" class="ai-btn-primary" data-gpt-delta="1">＋1 回記録</button>
+            <button type="button" class="ai-btn-sub" data-gpt-delta="-1">−1</button>
+            <button type="button" class="ai-btn-sub" data-gpt-reset="1">今日を0に</button>
+          </div>
+          ${apiNote}
+          <div class="ai-usage-links">
+            <a href="https://platform.openai.com/usage" target="_blank" rel="noopener noreferrer">OpenAI Usage ↗</a>
+            <a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer">OpenAI Billing ↗</a>
+            <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a>
+          </div>`;
+      }
+    }
+
+    async function refreshUsage(silent = false) {
+      if (busy) return;
+      busy = true;
+      showBanner("aiUsageErrorBanner", "");
+      const btn = document.getElementById("aiUsageRefreshBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "取得中...";
+      }
+
+      try {
+        const json = await callGasGet("ai_usage", {});
+        if (json.mode !== "ai_usage") {
+          throw new Error("GASが旧バージョンです。Code.gs を再デプロイしてください");
+        }
+        state.remote = json;
+        state.fetchedAt = json.updatedAt || new Date().toISOString();
+        save();
+        render();
+        if (!silent) notify("AI 使用量を更新しました");
+      } catch (err) {
+        if (!silent) showBanner("aiUsageErrorBanner", err.message || "AI使用量の取得に失敗しました");
+      } finally {
+        busy = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "最新を取得";
+        }
+      }
+    }
+
+    function init() {
+      load();
+
+      const gemBudgetEl = document.getElementById("aiUsageGemBudgetInput");
+      const gptBudgetEl = document.getElementById("aiUsageGptBudgetInput");
+      const rateEl = document.getElementById("aiUsageRateInput");
+      if (gemBudgetEl) gemBudgetEl.value = String(state.geminiBudgetJpy);
+      if (gptBudgetEl) gptBudgetEl.value = String(state.chatgptBudgetJpy);
+      if (rateEl) rateEl.value = String(state.jpyPerUsd);
+
+      render();
+
+      document.getElementById("aiUsageRefreshBtn")?.addEventListener("click", () => refreshUsage(false));
+
+      const toggleCfgBtn = document.getElementById("aiUsageToggleCfgBtn");
+      const cfgForm = document.getElementById("aiUsageCfgForm");
+      toggleCfgBtn?.addEventListener("click", () => {
+        if (!cfgForm) return;
+        cfgForm.hidden = !cfgForm.hidden;
+      });
+
+      cfgForm?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        state.geminiBudgetJpy = Math.max(0, Number(gemBudgetEl?.value) || 0);
+        state.chatgptBudgetJpy = Math.max(0, Number(gptBudgetEl?.value) || 0);
+        state.jpyPerUsd = Math.max(50, Math.min(500, Number(rateEl?.value) || 155));
+        save();
+        render();
+        if (cfgForm) cfgForm.hidden = true;
+        notify("予算・為替設定を保存しました");
+      });
+
+      document.getElementById("aiUsageChatgptCard")?.addEventListener("click", (e) => {
+        const deltaBtn = e.target.closest("[data-gpt-delta]");
+        if (deltaBtn) {
+          const todayKey = getDateKey(0);
+          const cur = Number(state.chatgptManualDays[todayKey]) || 0;
+          const next = Math.max(0, cur + Number(deltaBtn.dataset.gptDelta));
+          state.chatgptManualDays[todayKey] = next;
+          save();
+          render();
+          return;
+        }
+        if (e.target.closest("[data-gpt-reset]")) {
+          const todayKey = getDateKey(0);
+          state.chatgptManualDays[todayKey] = 0;
+          save();
+          render();
+        }
+      });
+
+      // GAS設定済みなら起動時に最新使用量をサイレント取得
+      if (typeof GscApi !== "undefined" && GscApi.isConfigured()) {
+        refreshUsage(true);
+      }
+    }
+
+    return { init, refreshUsage };
+  })();
+
   function init() {
     RssDigest.init();
     SiteMonitor.init();
@@ -1855,6 +2161,7 @@ const AiWidgets = (() => {
     ReadCoach.init();
     IdeaGacha.init();
     ThinkingBoard.init();
+    UsageMonitor.init();
   }
 
   return { init, callGasAi, callGasGet };

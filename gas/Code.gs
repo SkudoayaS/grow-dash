@@ -59,6 +59,9 @@ function doGet(e) {
     if (params.action === "site_check") {
       return jsonResponse_(checkSites_(params.urls || params.url || ""));
     }
+    if (params.action === "ai_usage") {
+      return jsonResponse_(getAiUsageSummary_());
+    }
 
     const sites = fetchSites_();
     if (!sites.length) {
@@ -500,11 +503,209 @@ function callGeminiAi_(req) {
     return { error: "Gemini から空の応答が返りました（セーフティ制限等の可能性があります）" };
   }
 
+  const um = (data && data.usageMetadata) || {};
+  const promptTokens = Number(um.promptTokenCount) || 0;
+  const outputTokens = Number(um.candidatesTokenCount) || 0;
+  const totalTokens = Number(um.totalTokenCount) || promptTokens + outputTokens;
+  try {
+    recordGeminiUsage_(model, promptTokens, outputTokens, totalTokens);
+  } catch (e) {}
+
   return {
     ok: true,
     mode: "ai",
     model: model,
     text: text,
+    usage: {
+      promptTokens: promptTokens,
+      outputTokens: outputTokens,
+      totalTokens: totalTokens,
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function recordGeminiUsage_(model, promptTokens, outputTokens, totalTokens) {
+  const props = PropertiesService.getScriptProperties();
+  const key = "GROW_AI_USAGE_GEMINI_V1";
+  let store = { days: {} };
+  try {
+    const raw = props.getProperty(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.days && typeof parsed.days === "object") store = parsed;
+    }
+  } catch (e) {}
+
+  const today = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy-MM-dd");
+  const cur = store.days[today] || { requests: 0, promptTokens: 0, outputTokens: 0, totalTokens: 0, model: model };
+  cur.requests += 1;
+  cur.promptTokens += Number(promptTokens) || 0;
+  cur.outputTokens += Number(outputTokens) || 0;
+  cur.totalTokens += Number(totalTokens) || 0;
+  cur.model = model || cur.model || "";
+  store.days[today] = cur;
+
+  // 直近45日分のみ保持してプロパティ肥大化を防止
+  const keys = Object.keys(store.days).sort();
+  while (keys.length > 45) {
+    const oldest = keys.shift();
+    delete store.days[oldest];
+  }
+  store.updatedAt = new Date().toISOString();
+  props.setProperty(key, JSON.stringify(store));
+}
+
+function getAiUsageSummary_() {
+  const props = PropertiesService.getScriptProperties();
+  const today = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy-MM-dd");
+  const thisMonth = today.slice(0, 7); // yyyy-MM
+
+  // 1. Gemini（GROW DASH経由の自動記録）
+  let gemStore = { days: {} };
+  try {
+    const raw = props.getProperty("GROW_AI_USAGE_GEMINI_V1");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.days) gemStore = parsed;
+    }
+  } catch (e) {}
+
+  const gemModel = String(props.getProperty("GEMINI_MODEL") || "gemini-3.5-flash-lite").trim();
+  const gemConfigured = Boolean(String(props.getProperty("GEMINI_API_KEY") || "").trim());
+  const gemToday = gemStore.days[today] || { requests: 0, promptTokens: 0, outputTokens: 0, totalTokens: 0 };
+
+  let monthReqs = 0;
+  let monthPrompt = 0;
+  let monthOutput = 0;
+  let monthTotal = 0;
+  Object.keys(gemStore.days).forEach((d) => {
+    if (d.indexOf(thisMonth) === 0) {
+      const row = gemStore.days[d] || {};
+      monthReqs += Number(row.requests) || 0;
+      monthPrompt += Number(row.promptTokens) || 0;
+      monthOutput += Number(row.outputTokens) || 0;
+      monthTotal += Number(row.totalTokens) || 0;
+    }
+  });
+
+  // 直近7日配列
+  const recent7 = [];
+  for (let i = 6; i >= 0; i--) {
+    const dt = new Date();
+    dt.setDate(dt.getDate() - i);
+    const dk = Utilities.formatDate(dt, "Asia/Tokyo", "yyyy-MM-dd");
+    const row = gemStore.days[dk] || {};
+    recent7.push({
+      date: dk,
+      requests: Number(row.requests) || 0,
+      totalTokens: Number(row.totalTokens) || 0,
+    });
+  }
+
+  // 目安単価（USD / 1M tokens: Flash Lite系 $0.10 in / $0.40 out）
+  const estUsd = (monthPrompt / 1000000) * 0.1 + (monthOutput / 1000000) * 0.4;
+
+  const gemini = {
+    configured: gemConfigured,
+    model: gemModel,
+    today: gemToday,
+    month: {
+      month: thisMonth,
+      requests: monthReqs,
+      promptTokens: monthPrompt,
+      outputTokens: monthOutput,
+      totalTokens: monthTotal,
+      estimatedUsd: Number(estUsd.toFixed(6)),
+    },
+    recent7: recent7,
+  };
+
+  // 2. OpenAI（ChatGPT API: OPENAI_ADMIN_KEY が設定されている場合のみ自動取得）
+  const openaiKey = String(props.getProperty("OPENAI_ADMIN_KEY") || props.getProperty("OPENAI_API_KEY") || "").trim();
+  let openai = {
+    configured: Boolean(openaiKey),
+    monthUsd: 0,
+    monthTokens: 0,
+    monthRequests: 0,
+    recent7: [],
+    error: "",
+  };
+
+  if (openaiKey) {
+    try {
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const startSec = Math.floor(monthStart.getTime() / 1000);
+
+      // Costs API
+      const costUrl = "https://api.openai.com/v1/organization/costs?start_time=" + startSec + "&bucket_width=1d&limit=31";
+      const costResp = UrlFetchApp.fetch(costUrl, {
+        muteHttpExceptions: true,
+        headers: { Authorization: "Bearer " + openaiKey },
+      });
+      const costCode = costResp.getResponseCode();
+      if (costCode >= 200 && costCode < 300) {
+        const costJson = JSON.parse(costResp.getContentText() || "{}");
+        const dayMap = {};
+        let sumUsd = 0;
+        (costJson.data || []).forEach((bucket) => {
+          const dk = Utilities.formatDate(new Date((bucket.start_time || 0) * 1000), "Asia/Tokyo", "yyyy-MM-dd");
+          let dayUsd = 0;
+          (bucket.results || []).forEach((r) => {
+            const val = Number(r && r.amount && r.amount.value) || 0;
+            dayUsd += val;
+          });
+          sumUsd += dayUsd;
+          dayMap[dk] = (dayMap[dk] || 0) + dayUsd;
+        });
+        openai.monthUsd = Number(sumUsd.toFixed(4));
+        for (let i = 6; i >= 0; i--) {
+          const dt = new Date();
+          dt.setDate(dt.getDate() - i);
+          const dk = Utilities.formatDate(dt, "Asia/Tokyo", "yyyy-MM-dd");
+          openai.recent7.push({ date: dk, usd: Number((dayMap[dk] || 0).toFixed(4)) });
+        }
+      } else {
+        openai.error =
+          costCode === 401 || costCode === 403
+            ? "OpenAI Costs API は Admin API Key（sk-admin-...）が必要です（GASプロパティ: OPENAI_ADMIN_KEY）"
+            : "OpenAI API エラー (HTTP " + costCode + ")";
+      }
+
+      // Usage API（任意・取れればトークン＆回数も加算）
+      if (!openai.error) {
+        const usageUrl =
+          "https://api.openai.com/v1/organization/usage/completions?start_time=" + startSec + "&bucket_width=1d&limit=31";
+        const uResp = UrlFetchApp.fetch(usageUrl, {
+          muteHttpExceptions: true,
+          headers: { Authorization: "Bearer " + openaiKey },
+        });
+        if (uResp.getResponseCode() >= 200 && uResp.getResponseCode() < 300) {
+          const uJson = JSON.parse(uResp.getContentText() || "{}");
+          let tok = 0;
+          let reqs = 0;
+          (uJson.data || []).forEach((bucket) => {
+            (bucket.results || []).forEach((r) => {
+              tok += (Number(r.input_tokens) || 0) + (Number(r.output_tokens) || 0);
+              reqs += Number(r.num_model_requests) || 0;
+            });
+          });
+          openai.monthTokens = tok;
+          openai.monthRequests = reqs;
+        }
+      }
+    } catch (err) {
+      openai.error = err && err.message ? err.message : String(err);
+    }
+  }
+
+  return {
+    ok: true,
+    mode: "ai_usage",
+    month: thisMonth,
+    gemini: gemini,
+    openai: openai,
     updatedAt: new Date().toISOString(),
   };
 }

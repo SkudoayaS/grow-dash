@@ -14,7 +14,7 @@ const AiWidgets = (() => {
   const FETCH_TIMEOUT_MS = 20000;
 
   const RSS_PRESETS = [
-    { label: "Google 検索セントラル", url: "https://developers.google.com/search/blog/feeds/posts/default?hl=ja" },
+    { label: "はてなブックマーク IT", url: "https://b.hatena.ne.jp/hotentry/it.rss" },
     { label: "Zenn トレンド", url: "https://zenn.dev/feed" },
     { label: "Qiita トレンド", url: "https://qiita.com/popular-items/feed" },
   ];
@@ -332,7 +332,7 @@ const AiWidgets = (() => {
                 title: it.title || "(無題)",
                 link: it.link || "",
                 pubDate: it.pubDate || "",
-                snippet: it.snippet || "",
+                snippet: String(it.snippet || "").slice(0, 160),
                 feedTitle: feed.name || json.feedTitle || "",
               });
             });
@@ -347,7 +347,7 @@ const AiWidgets = (() => {
           return tb - ta;
         });
 
-        state.items = allItems.slice(0, 20);
+        state.items = allItems.slice(0, 15);
         state.fetchedAt = new Date().toISOString();
         save();
         render();
@@ -620,7 +620,7 @@ const AiWidgets = (() => {
             lastStatus: r.status,
             lastLatencyMs: r.latencyMs,
             prevTitle: titleChanged ? prevTitle : s.prevTitle || "",
-            lastTitle: nextTitle,
+            lastTitle: nextTitle || s.lastTitle || "",
             titleChanged,
             lastError: r.error || "",
             checkedAt: r.checkedAt || json.checkedAt || new Date().toISOString(),
@@ -1082,9 +1082,17 @@ const AiWidgets = (() => {
 
       const candidates = getUnreadCandidates();
       const unopened = candidates.filter((u) => (Number(u.clicks) || 0) === 0).length;
+      let existingUrlIds = new Set();
+      try {
+        const parsed = JSON.parse(localStorage.getItem(URL_LIBRARY_KEY) || "[]");
+        if (Array.isArray(parsed)) existingUrlIds = new Set(parsed.map((u) => u && u.id).filter(Boolean));
+      } catch {
+        // 無視
+      }
+      const validReadCount = state.readIds.filter((id) => existingUrlIds.has(id)).length;
 
       if (metaEl) {
-        metaEl.textContent = `未読候補 ${candidates.length}件（未開 ${unopened}件）・読了 ${state.readIds.length}件`;
+        metaEl.textContent = `未読候補 ${candidates.length}件（未開 ${unopened}件）・読了 ${validReadCount}件`;
       }
 
       if (state.pickTitle && state.pickUrl) {
@@ -1274,7 +1282,7 @@ const AiWidgets = (() => {
         memo
           .split(/\n+/)
           .map((s) => s.trim())
-          .filter((s) => s.length >= 6)
+          .filter((s) => s.length >= 6 && !/^【(?:アイデアガチャ|AI壁打ち|意思決定)/.test(s))
           .forEach((line) => {
             seeds.push({ type: "メモ", title: line.slice(0, 140), url: "" });
           });

@@ -3631,6 +3631,16 @@ body.is-dash-locked #renameCurrentDashBtn {
   cursor: not-allowed;
 }
 
+.ai-btn-sub[hidden],
+.ai-btn-primary[hidden],
+.ai-chip-btn[hidden] {
+  display: none;
+}
+
+.widget-item.has-custom-height > .ai-widget-card {
+  overflow-y: auto;
+}
+
 .ai-error-banner {
   padding: 9px 12px;
   border-radius: 10px;

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=20261215a" />
+  <link rel="stylesheet" href="./styles.css?v=20261215b" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -535,6 +535,63 @@
             </div>
           </article>
         </div>
+
+        <!-- 22. あとで読む消化コーチ（URLライブラリ連携） -->
+        <div class="widget-item" data-widget-id="ai-read-coach">
+          <article class="glass-card ai-widget-card">
+            <div class="ai-widget-head">
+              <div>
+                <div class="ai-title-row">
+                  <p class="card-kicker">あとで読む消化コーチ</p>
+                  <span class="ai-badge">URL × Gemini</span>
+                </div>
+                <p class="ai-meta-line" id="aiReadMeta">未読候補 0件</p>
+              </div>
+              <div class="ai-head-actions">
+                <button type="button" class="ai-btn-sub" id="aiReadRefreshBtn" title="URLライブラリの最新状態を再読込">同期</button>
+                <button type="button" class="ai-btn-primary" id="aiReadRecommendBtn">✨ 今日読む1本を推薦</button>
+              </div>
+            </div>
+
+            <div class="ai-error-banner" id="aiReadErrorBanner" hidden></div>
+
+            <div class="ai-result-box" id="aiReadPickCard" hidden></div>
+
+            <div class="ai-queue-list" id="aiReadQueueList"></div>
+          </article>
+        </div>
+
+        <!-- 34. アイデアガチャ（過去メモ・URL・動画の再発見） -->
+        <div class="widget-item" data-widget-id="ai-idea-gacha">
+          <article class="glass-card ai-widget-card">
+            <div class="ai-widget-head">
+              <div>
+                <div class="ai-title-row">
+                  <p class="card-kicker">アイデアガチャ</p>
+                  <span class="ai-badge">再発見 × Gemini</span>
+                </div>
+                <p class="ai-meta-line" id="aiGachaMeta">素材プール 0件</p>
+              </div>
+              <div class="ai-head-actions">
+                <button type="button" class="ai-btn-sub" id="aiGachaShuffleBtn">素材だけ引き直す</button>
+                <button type="button" class="ai-btn-primary" id="aiGachaSpinBtn">🎲 ガチャを引く</button>
+              </div>
+            </div>
+
+            <div class="ai-error-banner" id="aiGachaErrorBanner" hidden></div>
+
+            <div class="ai-seed-list" id="aiGachaSeeds"></div>
+
+            <div class="ai-result-box" id="aiGachaResultBox" hidden>
+              <div id="aiGachaResultBody"></div>
+              <div class="ai-pick-actions">
+                <button type="button" class="ai-btn-sub" id="aiGachaSaveMemoBtn" hidden>📝 クイックメモに追記</button>
+              </div>
+            </div>
+
+            <div class="ai-hist-list" id="aiGachaHistory" hidden></div>
+          </article>
+        </div>
       </div>
     </main>
   </div>
@@ -866,11 +923,11 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./gsc-api.js?v=20261204b"></script>
   <script src="./app.js?v=20261205a"></script>
-  <script src="./widgets.js?v=20261215a"></script>
+  <script src="./widgets.js?v=20261215b"></script>
   <script src="./video-widget.js?v=20261208a"></script>
   <script src="./url-widget.js?v=20261208b"></script>
   <script src="./ga4-realtime-widget.js?v=20261206d"></script>
-  <script src="./ai-widgets.js?v=20261215a"></script>
-  <script src="./cloud-sync.js?v=20261215a"></script>
+  <script src="./ai-widgets.js?v=20261215b"></script>
+  <script src="./cloud-sync.js?v=20261215b"></script>
 </body>
 </html>

@@ -16,6 +16,8 @@ const CloudSync = (() => {
     "growdash_ai_rss_v1",
     "growdash_ai_sites_v1",
     "growdash_ai_habits_v1",
+    "growdash_ai_readcoach_v1",
+    "growdash_ai_gacha_v1",
   ];
 
   let pushTimer = null;

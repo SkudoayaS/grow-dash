@@ -161,6 +161,26 @@ const WidgetManager = (() => {
       defaultHeight: null,
       defaultVisible: false,
     },
+    {
+      id: "ai-read-coach",
+      title: "あとで読む消化コーチ",
+      desc: "URLライブラリの未読記事からAIが「今日読むべき1本」と読む理由を推薦・読了管理",
+      category: "AI",
+      defaultColSpan: 6,
+      minColSpan: MIN_COL_SPAN,
+      defaultHeight: null,
+      defaultVisible: false,
+    },
+    {
+      id: "ai-idea-gacha",
+      title: "アイデアガチャ（過去メモ再発見）",
+      desc: "過去のクイックメモ・保存URL・動画からランダム抽出し、AIが今活かす新アイデアを提案",
+      category: "AI",
+      defaultColSpan: 6,
+      minColSpan: MIN_COL_SPAN,
+      defaultHeight: null,
+      defaultVisible: false,
+    },
   ];
 
   const DEFAULT_LINKS = [

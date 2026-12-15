@@ -3,6 +3,11 @@ const AiWidgets = (() => {
   const RSS_STORAGE_KEY = "growdash_ai_rss_v1";
   const SITE_STORAGE_KEY = "growdash_ai_sites_v1";
   const HABIT_STORAGE_KEY = "growdash_ai_habits_v1";
+  const READCOACH_STORAGE_KEY = "growdash_ai_readcoach_v1";
+  const GACHA_STORAGE_KEY = "growdash_ai_gacha_v1";
+  const URL_LIBRARY_KEY = "growdash_widget_urls_v1";
+  const VIDEO_LIBRARY_KEY = "growdash_widget_videos_v1";
+  const MEMO_STORAGE_KEY = "growdash_widget_memo_v1";
 
   const AI_TIMEOUT_MS = 35000;
   const FETCH_TIMEOUT_MS = 20000;
@@ -1009,10 +1014,482 @@ const AiWidgets = (() => {
     return { init };
   })();
 
+  // ============================================================
+  // 22. あとで読む消化コーチ（URLライブラリ連携）
+  // ============================================================
+  const ReadCoach = (() => {
+    let state = {
+      readIds: [],
+      pickId: "",
+      pickUrl: "",
+      pickTitle: "",
+      pickReason: "",
+      pickedAt: "",
+    };
+    let busy = false;
+
+    function load() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(READCOACH_STORAGE_KEY));
+        if (raw && typeof raw === "object") {
+          state = {
+            readIds: Array.isArray(raw.readIds) ? raw.readIds : [],
+            pickId: String(raw.pickId || ""),
+            pickUrl: String(raw.pickUrl || ""),
+            pickTitle: String(raw.pickTitle || ""),
+            pickReason: String(raw.pickReason || ""),
+            pickedAt: String(raw.pickedAt || ""),
+          };
+        }
+      } catch {
+        // 初期状態維持
+      }
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(READCOACH_STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        notify("消化コーチの保存に失敗しました");
+      }
+    }
+
+    function getUnreadCandidates() {
+      let urls = [];
+      try {
+        const parsed = JSON.parse(localStorage.getItem(URL_LIBRARY_KEY) || "[]");
+        if (Array.isArray(parsed)) urls = parsed;
+      } catch {
+        urls = [];
+      }
+      const readSet = new Set(state.readIds);
+      return urls
+        .filter((u) => u && u.url && (u.folder || "main") !== "archived" && !readSet.has(u.id))
+        .sort((a, b) => {
+          const ca = Number(a.clicks) || 0;
+          const cb = Number(b.clicks) || 0;
+          if (ca !== cb) return ca - cb; // 未クリック優先
+          return (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0); // 古く放置されたものを優先
+        });
+    }
+
+    function render() {
+      const metaEl = document.getElementById("aiReadMeta");
+      const pickCard = document.getElementById("aiReadPickCard");
+      const queueEl = document.getElementById("aiReadQueueList");
+      if (!pickCard || !queueEl) return;
+
+      const candidates = getUnreadCandidates();
+      const unopened = candidates.filter((u) => (Number(u.clicks) || 0) === 0).length;
+
+      if (metaEl) {
+        metaEl.textContent = `未読候補 ${candidates.length}件（未開 ${unopened}件）・読了 ${state.readIds.length}件`;
+      }
+
+      if (state.pickTitle && state.pickUrl) {
+        pickCard.hidden = false;
+        pickCard.innerHTML = `
+          <div class="ai-result-meta">今日読むべき1本（${escapeHtml(formatShortTime(state.pickedAt))}）</div>
+          <a class="ai-read-pick-title" href="${escapeHtml(state.pickUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(state.pickTitle)} ↗</a>
+          <div class="ai-result-text">${formatAiText(state.pickReason)}</div>
+          <div class="ai-pick-actions">
+            <a class="ai-btn-sub" href="${escapeHtml(state.pickUrl)}" target="_blank" rel="noopener noreferrer">記事を開く ↗</a>
+            <button type="button" class="ai-btn-primary" id="aiReadMarkDoneBtn">✓ 読了にする</button>
+          </div>`;
+      } else {
+        pickCard.hidden = true;
+        pickCard.innerHTML = "";
+      }
+
+      if (!candidates.length) {
+        queueEl.innerHTML = `<p class="ai-empty-hint">URLライブラリに未読記事がありません。URLライブラリに記事を保存すると、ここから消化候補を提案します。</p>`;
+      } else {
+        queueEl.innerHTML = candidates
+          .slice(0, 5)
+          .map((u) => {
+            const cats = Array.isArray(u.categories) ? u.categories.join(", ") : "";
+            const ageDays = u.createdAt ? Math.max(0, Math.floor((Date.now() - Number(u.createdAt)) / 86400000)) : 0;
+            const badge = (Number(u.clicks) || 0) === 0 ? "未開" : `${u.clicks}回`;
+            return `
+              <div class="ai-queue-row">
+                <a class="ai-queue-link" href="${escapeHtml(u.url)}" target="_blank" rel="noopener noreferrer">
+                  <span class="ai-queue-title">${escapeHtml(u.title || u.url)}</span>
+                  <span class="ai-queue-sub">${escapeHtml(badge)}${ageDays ? ` ・ ${ageDays}日前` : ""}${cats ? ` ・ ${escapeHtml(cats)}` : ""}</span>
+                </a>
+                <button type="button" class="ai-chip-btn" data-read-done="${escapeHtml(u.id)}" title="読了にする">✓ 読了</button>
+              </div>`;
+          })
+          .join("");
+      }
+    }
+
+    function markRead(id) {
+      if (!id) return;
+      if (!state.readIds.includes(id)) {
+        state.readIds.push(id);
+      }
+      if (state.pickId === id) {
+        state.pickId = "";
+        state.pickUrl = "";
+        state.pickTitle = "";
+        state.pickReason = "";
+        state.pickedAt = "";
+      }
+      save();
+      render();
+      notify("読了にしました！");
+    }
+
+    async function recommendOne() {
+      if (busy) return;
+      const candidates = getUnreadCandidates();
+      if (!candidates.length) {
+        showBanner("aiReadErrorBanner", "URLライブラリに未読のURLがありません。先にURLを保存してください");
+        return;
+      }
+
+      busy = true;
+      showBanner("aiReadErrorBanner", "");
+      const btn = document.getElementById("aiReadRecommendBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "✨ 選定中...";
+      }
+
+      try {
+        // 前回と同じものを避ける（候補が2件以上ある場合）
+        let pool = candidates.slice(0, 12);
+        if (pool.length > 1 && state.pickId) {
+          pool = pool.filter((u) => u.id !== state.pickId);
+        }
+        const listText = pool
+          .map((u, idx) => {
+            const cats = Array.isArray(u.categories) ? u.categories.join("/") : "";
+            const days = u.createdAt ? Math.max(0, Math.floor((Date.now() - Number(u.createdAt)) / 86400000)) : 0;
+            return `${idx + 1}. タイトル: ${u.title || u.url} | カテゴリ: ${cats || "なし"} | 未開/閲覧: ${u.clicks || 0}回 | 経過: ${days}日`;
+          })
+          .join("\n");
+
+        const res = await callGasAi({
+          systemPrompt:
+            "あなたは情報収集とインプット消化のコーチです。ユーザーの『あとで読む』リストから今日読むべき1本を選び、すぐ読みたくなる理由と読むときの観点を日本語で簡潔に伝えます。",
+          prompt: `以下の未読URLリストから「今日読むべき1本」を1つだけ選んでください。\n1行目は必ず「選択番号: 数字」（例: 選択番号: 2）だけを書いてください。\n2行目以降に以下を簡潔に書いてください：\n- **今読むべき理由**（2行以内）\n- **5分で吸収するチェックポイント**（箇条書き2〜3点）\n\n【未読リスト】\n${listText}`,
+          temperature: 0.5,
+          maxOutputTokens: 700,
+        });
+
+        const text = res.text || "";
+        const m = text.match(/選択番号\s*[:：]\s*(\d+)/);
+        const idx = m ? Math.max(0, Math.min(pool.length - 1, Number(m[1]) - 1)) : 0;
+        const chosen = pool[idx] || pool[0];
+        const cleanedReason = text.replace(/^選択番号\s*[:：]\s*\d+\s*\n?/m, "").trim();
+
+        state.pickId = chosen.id;
+        state.pickUrl = chosen.url;
+        state.pickTitle = chosen.title || chosen.url;
+        state.pickReason = cleanedReason || text;
+        state.pickedAt = res.updatedAt || new Date().toISOString();
+        save();
+        render();
+        notify("今日読むべき1本を選びました");
+      } catch (err) {
+        showBanner("aiReadErrorBanner", err.message || "AI推薦に失敗しました");
+      } finally {
+        busy = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "✨ 今日読む1本を推薦";
+        }
+      }
+    }
+
+    function init() {
+      load();
+      render();
+
+      document.getElementById("aiReadRecommendBtn")?.addEventListener("click", recommendOne);
+      document.getElementById("aiReadRefreshBtn")?.addEventListener("click", () => {
+        render();
+        notify("URLライブラリと同期しました");
+      });
+
+      document.getElementById("aiReadPickCard")?.addEventListener("click", (e) => {
+        if (e.target.closest("#aiReadMarkDoneBtn")) {
+          markRead(state.pickId);
+        }
+      });
+
+      document.getElementById("aiReadQueueList")?.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-read-done]");
+        if (btn) markRead(btn.dataset.readDone);
+      });
+    }
+
+    return { init };
+  })();
+
+  // ============================================================
+  // 34. アイデアガチャ（過去メモ・URL・動画の再発見）
+  // ============================================================
+  const IdeaGacha = (() => {
+    let state = {
+      pickedSeeds: [],
+      ideaText: "",
+      ideaAt: "",
+      history: [],
+    };
+    let busy = false;
+
+    function load() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(GACHA_STORAGE_KEY));
+        if (raw && typeof raw === "object") {
+          state = {
+            pickedSeeds: Array.isArray(raw.pickedSeeds) ? raw.pickedSeeds : [],
+            ideaText: String(raw.ideaText || ""),
+            ideaAt: String(raw.ideaAt || ""),
+            history: Array.isArray(raw.history) ? raw.history : [],
+          };
+        }
+      } catch {
+        // 初期状態維持
+      }
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(GACHA_STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        notify("アイデアガチャの保存に失敗しました");
+      }
+    }
+
+    function collectSeeds() {
+      const seeds = [];
+
+      // クイックメモを段落・箇条書き単位で抽出
+      try {
+        const memo = localStorage.getItem(MEMO_STORAGE_KEY) || "";
+        memo
+          .split(/\n+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 6)
+          .forEach((line) => {
+            seeds.push({ type: "メモ", title: line.slice(0, 140), url: "" });
+          });
+      } catch {
+        // 無視
+      }
+
+      // URLライブラリ
+      try {
+        const urls = JSON.parse(localStorage.getItem(URL_LIBRARY_KEY) || "[]");
+        if (Array.isArray(urls)) {
+          urls.forEach((u) => {
+            if (u && (u.title || u.url)) {
+              seeds.push({ type: "URL", title: u.title || u.url, url: u.url || "" });
+            }
+          });
+        }
+      } catch {
+        // 無視
+      }
+
+      // 動画管理
+      try {
+        const videos = JSON.parse(localStorage.getItem(VIDEO_LIBRARY_KEY) || "[]");
+        if (Array.isArray(videos)) {
+          videos.forEach((v) => {
+            if (v && (v.title || v.url)) {
+              seeds.push({ type: "動画", title: v.title || v.url, url: v.url || "" });
+            }
+          });
+        }
+      } catch {
+        // 無視
+      }
+
+      return seeds;
+    }
+
+    function drawRandomSeeds() {
+      const all = collectSeeds();
+      if (!all.length) return [];
+      const shuffled = [...all].sort(() => Math.random() - 0.5);
+      return shuffled.slice(0, Math.min(2, shuffled.length));
+    }
+
+    function render() {
+      const metaEl = document.getElementById("aiGachaMeta");
+      const seedsEl = document.getElementById("aiGachaSeeds");
+      const resultBox = document.getElementById("aiGachaResultBox");
+      const resultBody = document.getElementById("aiGachaResultBody");
+      const saveMemoBtn = document.getElementById("aiGachaSaveMemoBtn");
+      const histEl = document.getElementById("aiGachaHistory");
+      if (!seedsEl || !resultBox) return;
+
+      const totalSeeds = collectSeeds().length;
+      if (metaEl) {
+        metaEl.textContent = `素材プール ${totalSeeds}件（メモ・URL・動画）`;
+      }
+
+      if (!state.pickedSeeds.length) {
+        seedsEl.innerHTML = `<p class="ai-empty-hint">「🎲 ガチャを引く」を押すと、過去のメモや保存URLからランダムに素材を拾って新しい活用案を提案します。</p>`;
+      } else {
+        seedsEl.innerHTML = state.pickedSeeds
+          .map(
+            (s) => `
+            <div class="ai-seed-card">
+              <span class="ai-seed-type">${escapeHtml(s.type)}</span>
+              ${
+                s.url
+                  ? `<a class="ai-seed-title" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title)} ↗</a>`
+                  : `<span class="ai-seed-title">${escapeHtml(s.title)}</span>`
+              }
+            </div>`
+          )
+          .join("");
+      }
+
+      if (state.ideaText) {
+        resultBox.hidden = false;
+        resultBody.innerHTML = `<div class="ai-result-meta">AI 活用アイデア（${escapeHtml(formatShortTime(state.ideaAt))}）</div><div class="ai-result-text">${formatAiText(state.ideaText)}</div>`;
+        if (saveMemoBtn) saveMemoBtn.hidden = false;
+      } else {
+        resultBox.hidden = true;
+        resultBody.innerHTML = "";
+        if (saveMemoBtn) saveMemoBtn.hidden = true;
+      }
+
+      if (histEl) {
+        if (!state.history.length) {
+          histEl.hidden = true;
+          histEl.innerHTML = "";
+        } else {
+          histEl.hidden = false;
+          histEl.innerHTML = `<div class="ai-sub-label">最近のガチャ履歴</div>` + state.history
+            .slice(0, 4)
+            .map(
+              (h, idx) => `
+              <button type="button" class="ai-hist-item" data-gacha-hist="${idx}">
+                <span class="ai-hist-title">${escapeHtml(h.preview)}</span>
+                <span class="ai-hist-date">${escapeHtml(formatShortTime(h.at))}</span>
+              </button>`
+            )
+            .join("");
+        }
+      }
+    }
+
+    async function spinGacha(useExistingSeeds = false) {
+      if (busy) return;
+      const seeds = useExistingSeeds && state.pickedSeeds.length ? state.pickedSeeds : drawRandomSeeds();
+      if (!seeds.length) {
+        showBanner("aiGachaErrorBanner", "素材がまだありません。クイックメモ・URLライブラリ・動画管理のいずれかに1件以上登録してください");
+        return;
+      }
+
+      busy = true;
+      showBanner("aiGachaErrorBanner", "");
+      state.pickedSeeds = seeds;
+      render();
+
+      const btn = document.getElementById("aiGachaSpinBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "🎲 発想中...";
+      }
+
+      try {
+        const seedLines = seeds.map((s, i) => `${i + 1}. [${s.type}] ${s.title}`).join("\n");
+        const res = await callGasAi({
+          systemPrompt:
+            "あなたは発想力豊かな企画参謀です。過去のメモや保存リンクの断片から、今のWebサイト運営・SEO・AI自動化・日常改善にすぐ活かせる具体的なアイデアを日本語で1つ提案します。",
+          prompt: `以下の過去素材（1〜2件）を掛け合わせるか再解釈して、今すぐ試せる新しいアイデアを1つ提案してください。\n構成：\n- **アイデア名**（キャッチーに1行）\n- **狙い・価値**（2行以内）\n- **最初の15分でやること**（具体的な最初の一歩を1〜2点）\n\n【抽選された過去素材】\n${seedLines}`,
+          temperature: 0.85,
+          maxOutputTokens: 700,
+        });
+
+        state.ideaText = res.text;
+        state.ideaAt = res.updatedAt || new Date().toISOString();
+        const preview = (res.text.split("\n").find((l) => l.trim()) || "アイデア").replace(/[*#]/g, "").trim().slice(0, 46);
+        state.history.unshift({
+          seeds,
+          text: res.text,
+          at: state.ideaAt,
+          preview,
+        });
+        state.history = state.history.slice(0, 6);
+        save();
+        render();
+        notify("新しいアイデアを引き当てました！");
+      } catch (err) {
+        showBanner("aiGachaErrorBanner", err.message || "アイデア生成に失敗しました");
+      } finally {
+        busy = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "🎲 ガチャを引く";
+        }
+      }
+    }
+
+    function appendToQuickMemo() {
+      if (!state.ideaText) return;
+      const cur = localStorage.getItem(MEMO_STORAGE_KEY) || "";
+      const stamp = formatShortTime(new Date().toISOString());
+      const block = `\n\n【アイデアガチャ ${stamp}】\n${state.ideaText}`;
+      const next = (cur + block).trim();
+      try {
+        localStorage.setItem(MEMO_STORAGE_KEY, next);
+        const ta = document.getElementById("quickMemoInput");
+        if (ta) ta.value = next;
+        notify("クイックメモに追記しました");
+      } catch {
+        notify("クイックメモへの保存に失敗しました");
+      }
+    }
+
+    function init() {
+      load();
+      render();
+
+      document.getElementById("aiGachaSpinBtn")?.addEventListener("click", () => spinGacha(false));
+      document.getElementById("aiGachaShuffleBtn")?.addEventListener("click", () => {
+        const seeds = drawRandomSeeds();
+        if (!seeds.length) {
+          showBanner("aiGachaErrorBanner", "素材がまだありません。メモやURLを登録してからお試しください");
+          return;
+        }
+        showBanner("aiGachaErrorBanner", "");
+        state.pickedSeeds = seeds;
+        save();
+        render();
+      });
+      document.getElementById("aiGachaSaveMemoBtn")?.addEventListener("click", appendToQuickMemo);
+
+      document.getElementById("aiGachaHistory")?.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-gacha-hist]");
+        if (!btn) return;
+        const item = state.history[Number(btn.dataset.gachaHist)];
+        if (!item) return;
+        state.pickedSeeds = item.seeds || [];
+        state.ideaText = item.text || "";
+        state.ideaAt = item.at || "";
+        save();
+        render();
+      });
+    }
+
+    return { init };
+  })();
+
   function init() {
     RssDigest.init();
     SiteMonitor.init();
     HabitTracker.init();
+    ReadCoach.init();
+    IdeaGacha.init();
   }
 
   return { init, callGasAi, callGasGet };

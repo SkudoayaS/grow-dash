@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=20261208e" />
+  <link rel="stylesheet" href="./styles.css?v=20261215a" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -433,6 +433,108 @@
             <p class="ga4-map-footnote" id="ga4MapFootnote" hidden></p>
           </article>
         </div>
+
+        <!-- 21. AI ニュースダイジェスト（RSS連動） -->
+        <div class="widget-item" data-widget-id="ai-rss-digest">
+          <article class="glass-card ai-widget-card">
+            <div class="ai-widget-head">
+              <div>
+                <div class="ai-title-row">
+                  <p class="card-kicker">AI ニュースダイジェスト</p>
+                  <span class="ai-badge">RSS × Gemini</span>
+                </div>
+                <p class="ai-meta-line" id="aiRssMeta">フィード 0件 ・ 記事 0件</p>
+              </div>
+              <div class="ai-head-actions">
+                <button type="button" class="ai-btn-sub" id="aiRssToggleFormBtn">＋ フィード</button>
+                <button type="button" class="ai-btn-sub" id="aiRssFetchBtn">新着を取得</button>
+                <button type="button" class="ai-btn-primary" id="aiRssSummarizeBtn">✨ AI 3行要約</button>
+              </div>
+            </div>
+
+            <div class="ai-error-banner" id="aiRssErrorBanner" hidden></div>
+
+            <form class="ai-inline-form" id="aiRssAddForm" hidden>
+              <input type="url" id="aiRssUrlInput" class="text-input" placeholder="RSS / Atom のURL（https://...）" required />
+              <input type="text" id="aiRssNameInput" class="text-input ai-input-short" placeholder="表示名（任意）" maxlength="32" />
+              <button type="submit" class="cta-white">追加</button>
+            </form>
+
+            <div class="ai-preset-row" id="aiRssPresetRow"></div>
+            <div class="ai-feed-pills" id="aiRssFeedList"></div>
+
+            <div class="ai-result-box" id="aiRssDigestBox" hidden>
+              <div id="aiRssDigestBody"></div>
+            </div>
+
+            <div class="ai-rss-items" id="aiRssItemsList"></div>
+          </article>
+        </div>
+
+        <!-- 33. サイト死活＆変化 AI チェック -->
+        <div class="widget-item" data-widget-id="ai-site-monitor">
+          <article class="glass-card ai-widget-card">
+            <div class="ai-widget-head">
+              <div>
+                <div class="ai-title-row">
+                  <p class="card-kicker">サイト死活＆変化チェック</p>
+                  <span class="ai-badge">監視 × Gemini</span>
+                </div>
+                <p class="ai-meta-line" id="aiSiteMeta">監視 0件</p>
+              </div>
+              <div class="ai-head-actions">
+                <button type="button" class="ai-btn-sub" id="aiSiteToggleFormBtn">＋ サイト</button>
+                <button type="button" class="ai-btn-sub" id="aiSiteCheckBtn">今すぐチェック</button>
+                <button type="button" class="ai-btn-primary" id="aiSiteAnalyzeBtn">✨ AI 状態診断</button>
+              </div>
+            </div>
+
+            <div class="ai-error-banner" id="aiSiteErrorBanner" hidden></div>
+
+            <form class="ai-inline-form" id="aiSiteAddForm" hidden>
+              <input type="url" id="aiSiteUrlInput" class="text-input" placeholder="監視するURL（https://...）" required />
+              <input type="text" id="aiSiteNameInput" class="text-input ai-input-short" placeholder="サイト名（任意）" maxlength="32" />
+              <button type="submit" class="cta-white">追加</button>
+            </form>
+
+            <div class="ai-site-list" id="aiSiteList"></div>
+
+            <div class="ai-result-box" id="aiSiteAiBox" hidden>
+              <div id="aiSiteAiBody"></div>
+            </div>
+          </article>
+        </div>
+
+        <!-- 37. 習慣トラッカー × AI フィードバック -->
+        <div class="widget-item" data-widget-id="ai-habit-tracker">
+          <article class="glass-card ai-widget-card">
+            <div class="ai-widget-head">
+              <div>
+                <div class="ai-title-row">
+                  <p class="card-kicker">習慣トラッカー × AI</p>
+                  <span class="ai-badge">継続コーチ</span>
+                </div>
+                <p class="ai-meta-line" id="aiHabitMeta">習慣を追加して毎日チェック</p>
+              </div>
+              <div class="ai-head-actions">
+                <button type="button" class="ai-btn-primary" id="aiHabitAnalyzeBtn">✨ AI フィードバック</button>
+              </div>
+            </div>
+
+            <div class="ai-error-banner" id="aiHabitErrorBanner" hidden></div>
+
+            <div class="ai-habit-table-wrap" id="aiHabitTable"></div>
+
+            <form class="ai-inline-form ai-habit-form" id="aiHabitAddForm">
+              <input type="text" id="aiHabitNameInput" class="text-input" placeholder="新しい習慣を追加（例：SEO日報確認・運動15分）" maxlength="32" required />
+              <button type="submit" class="cta-white">＋ 追加</button>
+            </form>
+
+            <div class="ai-result-box" id="aiHabitAiBox" hidden>
+              <div id="aiHabitAiBody"></div>
+            </div>
+          </article>
+        </div>
       </div>
     </main>
   </div>
@@ -764,10 +866,11 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./gsc-api.js?v=20261204b"></script>
   <script src="./app.js?v=20261205a"></script>
-  <script src="./widgets.js?v=20261208d"></script>
+  <script src="./widgets.js?v=20261215a"></script>
   <script src="./video-widget.js?v=20261208a"></script>
   <script src="./url-widget.js?v=20261208b"></script>
   <script src="./ga4-realtime-widget.js?v=20261206d"></script>
-  <script src="./cloud-sync.js?v=20261208a"></script>
+  <script src="./ai-widgets.js?v=20261215a"></script>
+  <script src="./cloud-sync.js?v=20261215a"></script>
 </body>
 </html>

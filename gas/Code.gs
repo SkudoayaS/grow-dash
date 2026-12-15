@@ -45,6 +45,20 @@ function doGet(e) {
     if (params.action === "ga4_realtime") {
       return jsonResponse_(fetchGa4Realtime_(params.propertyId || ""));
     }
+    if (params.action === "ai") {
+      return jsonResponse_(callGeminiAi_({
+        prompt: params.prompt || "",
+        systemPrompt: params.systemPrompt || "",
+        temperature: params.temperature,
+        maxOutputTokens: params.maxOutputTokens,
+      }));
+    }
+    if (params.action === "rss") {
+      return jsonResponse_(fetchRssFeed_(params.url || "", Number(params.limit) || 8));
+    }
+    if (params.action === "site_check") {
+      return jsonResponse_(checkSites_(params.urls || params.url || ""));
+    }
 
     const sites = fetchSites_();
     if (!sites.length) {
@@ -236,6 +250,15 @@ function doPost(e) {
     if (body.action === "sync_save") {
       return jsonResponse_(saveCloudSync_(body.payload || {}));
     }
+    if (body.action === "ai") {
+      return jsonResponse_(callGeminiAi_(body));
+    }
+    if (body.action === "rss") {
+      return jsonResponse_(fetchRssFeed_(body.url || "", Number(body.limit) || 8));
+    }
+    if (body.action === "site_check") {
+      return jsonResponse_(checkSites_(body.urls || body.url || ""));
+    }
     return jsonResponse_({ error: "不明なアクションです" });
   } catch (err) {
     return jsonResponse_({ error: err && err.message ? err.message : String(err) });
@@ -401,4 +424,306 @@ function callGa4Api_(url, payload) {
     throw new Error("GA4 API Error (" + code + "): " + text.slice(0, 200));
   }
   return JSON.parse(text);
+}
+
+// ============================================================
+// AI ウィジェット共通エンドポイント（Gemini / RSS / サイト死活チェック）
+// ============================================================
+
+function callGeminiAi_(req) {
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = String(props.getProperty("GEMINI_API_KEY") || "").trim();
+  if (!apiKey) {
+    return {
+      error: "GASのスクリプトプロパティに「GEMINI_API_KEY」が設定されていません（GAS画面→プロジェクトの設定→スクリプトプロパティで追加してください）",
+    };
+  }
+
+  const prompt = String((req && req.prompt) || "").trim();
+  if (!prompt) {
+    return { error: "プロンプトが空です" };
+  }
+
+  const systemPrompt = String((req && req.systemPrompt) || "").trim();
+  const model = String(props.getProperty("GEMINI_MODEL") || "gemini-2.5-flash").trim();
+  const tempNum = Number(req && req.temperature);
+  const temperature = isNaN(tempNum) ? 0.5 : Math.max(0, Math.min(1.5, tempNum));
+  const maxTokNum = Number(req && req.maxOutputTokens);
+  const maxOutputTokens = isNaN(maxTokNum) ? 1400 : Math.max(128, Math.min(4096, Math.round(maxTokNum)));
+
+  const payload = {
+    contents: [{ role: "user", parts: [{ text: prompt.slice(0, 18000) }] }],
+    generationConfig: {
+      temperature: temperature,
+      maxOutputTokens: maxOutputTokens,
+    },
+  };
+  if (systemPrompt) {
+    payload.systemInstruction = { parts: [{ text: systemPrompt.slice(0, 4000) }] };
+  }
+
+  const endpoint =
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(model) +
+    ":generateContent?key=" +
+    encodeURIComponent(apiKey);
+
+  const resp = UrlFetchApp.fetch(endpoint, {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true,
+  });
+
+  const code = resp.getResponseCode();
+  const raw = resp.getContentText();
+  if (code < 200 || code >= 300) {
+    let detail = raw.slice(0, 220);
+    try {
+      const parsedErr = JSON.parse(raw);
+      if (parsedErr && parsedErr.error && parsedErr.error.message) {
+        detail = parsedErr.error.message;
+      }
+    } catch (e) {}
+    return { error: "Gemini API エラー (" + code + "): " + detail };
+  }
+
+  const data = JSON.parse(raw);
+  const cand = data && data.candidates && data.candidates[0];
+  const parts = cand && cand.content && cand.content.parts ? cand.content.parts : [];
+  const text = parts
+    .map((p) => (p && p.text ? String(p.text) : ""))
+    .join("")
+    .trim();
+
+  if (!text) {
+    return { error: "Gemini から空の応答が返りました（セーフティ制限等の可能性があります）" };
+  }
+
+  return {
+    ok: true,
+    mode: "ai",
+    model: model,
+    text: text,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function fetchRssFeed_(rawUrl, limit) {
+  const targetUrl = String(rawUrl || "").trim();
+  if (!/^https?:\/\//i.test(targetUrl)) {
+    return { error: "有効なRSS URL（http:// または https://）を入力してください" };
+  }
+  const maxItems = Math.max(1, Math.min(20, Number(limit) || 8));
+
+  const resp = UrlFetchApp.fetch(targetUrl, {
+    muteHttpExceptions: true,
+    followRedirects: true,
+    headers: {
+      "User-Agent": "Mozilla/5.0 (compatible; GrowDashRSS/1.0)",
+      Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
+    },
+  });
+  const code = resp.getResponseCode();
+  if (code < 200 || code >= 300) {
+    return { error: "RSSの取得に失敗しました (HTTP " + code + ")" };
+  }
+
+  const xmlText = resp.getContentText("UTF-8");
+  let feedTitle = "";
+  const items = [];
+
+  try {
+    const doc = XmlService.parse(xmlText);
+    const root = doc.getRootElement();
+    const rootName = root.getName().toLowerCase();
+
+    if (rootName === "rss" || rootName === "rdf") {
+      const channel = getChildByLocalName_(root, "channel") || root;
+      feedTitle = getChildTextByLocalName_(channel, "title") || targetUrl;
+      const itemEls = getChildrenByLocalName_(channel, "item");
+      const list = itemEls.length ? itemEls : getChildrenByLocalName_(root, "item");
+      for (let i = 0; i < Math.min(list.length, maxItems); i++) {
+        const el = list[i];
+        const title = cleanXmlText_(getChildTextByLocalName_(el, "title"));
+        const link = cleanXmlText_(getChildTextByLocalName_(el, "link"));
+        const pubDate = cleanXmlText_(
+          getChildTextByLocalName_(el, "pubDate") ||
+            getChildTextByLocalName_(el, "date") ||
+            getChildTextByLocalName_(el, "updated")
+        );
+        const desc = cleanXmlText_(
+          getChildTextByLocalName_(el, "description") ||
+            getChildTextByLocalName_(el, "encoded") ||
+            getChildTextByLocalName_(el, "summary")
+        );
+        if (title || link) {
+          items.push({
+            title: title || link,
+            link: link,
+            pubDate: pubDate,
+            snippet: desc.slice(0, 260),
+          });
+        }
+      }
+    } else if (rootName === "feed") {
+      feedTitle = cleanXmlText_(getChildTextByLocalName_(root, "title")) || targetUrl;
+      const entries = getChildrenByLocalName_(root, "entry");
+      for (let i = 0; i < Math.min(entries.length, maxItems); i++) {
+        const el = entries[i];
+        const title = cleanXmlText_(getChildTextByLocalName_(el, "title"));
+        let link = "";
+        const linkEls = getChildrenByLocalName_(el, "link");
+        for (let k = 0; k < linkEls.length; k++) {
+          const href = linkEls[k].getAttribute("href");
+          const rel = linkEls[k].getAttribute("rel");
+          if (href && (!rel || rel.getValue() === "alternate")) {
+            link = href.getValue();
+            break;
+          }
+          if (!link && href) link = href.getValue();
+        }
+        const pubDate = cleanXmlText_(
+          getChildTextByLocalName_(el, "published") || getChildTextByLocalName_(el, "updated")
+        );
+        const desc = cleanXmlText_(
+          getChildTextByLocalName_(el, "summary") || getChildTextByLocalName_(el, "content")
+        );
+        if (title || link) {
+          items.push({
+            title: title || link,
+            link: link,
+            pubDate: pubDate,
+            snippet: desc.slice(0, 260),
+          });
+        }
+      }
+    }
+  } catch (e) {
+    // XMLパーサ失敗時は簡易正規表現フォールバック
+    const titleMatch = xmlText.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    feedTitle = titleMatch ? cleanXmlText_(titleMatch[1]) : targetUrl;
+    const itemRegex = /<(?:item|entry)[\s\S]*?<\/(?:item|entry)>/gi;
+    const blocks = xmlText.match(itemRegex) || [];
+    for (let i = 0; i < Math.min(blocks.length, maxItems); i++) {
+      const b = blocks[i];
+      const t = b.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const l = b.match(/<link[^>]*href=["']([^"']+)["']/i) || b.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+      const d = b.match(/<(?:pubDate|published|updated|dc:date)[^>]*>([\s\S]*?)<\/(?:pubDate|published|updated|dc:date)>/i);
+      const s = b.match(/<(?:description|summary|content)[^>]*>([\s\S]*?)<\/(?:description|summary|content)>/i);
+      items.push({
+        title: t ? cleanXmlText_(t[1]) : "(無題)",
+        link: l ? cleanXmlText_(l[1]) : "",
+        pubDate: d ? cleanXmlText_(d[1]) : "",
+        snippet: s ? cleanXmlText_(s[1]).slice(0, 260) : "",
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    mode: "rss",
+    url: targetUrl,
+    feedTitle: feedTitle || targetUrl,
+    items: items,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function getChildByLocalName_(parent, name) {
+  const children = parent.getChildren();
+  const target = name.toLowerCase();
+  for (let i = 0; i < children.length; i++) {
+    if (children[i].getName().toLowerCase() === target) return children[i];
+  }
+  return null;
+}
+
+function getChildrenByLocalName_(parent, name) {
+  const children = parent.getChildren();
+  const target = name.toLowerCase();
+  const res = [];
+  for (let i = 0; i < children.length; i++) {
+    if (children[i].getName().toLowerCase() === target) res.push(children[i]);
+  }
+  return res;
+}
+
+function getChildTextByLocalName_(parent, name) {
+  const el = getChildByLocalName_(parent, name);
+  return el ? el.getText() : "";
+}
+
+function cleanXmlText_(str) {
+  return decodeEntities_(
+    String(str || "")
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}
+
+function checkSites_(rawUrls) {
+  let list = [];
+  if (Array.isArray(rawUrls)) {
+    list = rawUrls.map((u) => String(u || "").trim()).filter(Boolean);
+  } else {
+    list = String(rawUrls || "")
+      .split(/[\n,]+/)
+      .map((u) => u.trim())
+      .filter(Boolean);
+  }
+
+  list = list.filter((u) => /^https?:\/\//i.test(u)).slice(0, 10);
+  if (!list.length) {
+    return { error: "チェック対象のURL（https://...）を指定してください" };
+  }
+
+  const checkedAt = new Date().toISOString();
+  const results = list.map((url) => {
+    const start = Date.now();
+    try {
+      const resp = UrlFetchApp.fetch(url, {
+        muteHttpExceptions: true,
+        followRedirects: true,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; GrowDashMonitor/1.0)",
+        },
+      });
+      const latencyMs = Date.now() - start;
+      const status = resp.getResponseCode();
+      const html = resp.getContentText("UTF-8") || "";
+      const tm = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const title = tm ? cleanXmlText_(tm[1]).slice(0, 120) : "";
+      return {
+        url: url,
+        ok: status >= 200 && status < 400,
+        status: status,
+        latencyMs: latencyMs,
+        title: title,
+        contentLength: html.length,
+        error: "",
+        checkedAt: checkedAt,
+      };
+    } catch (err) {
+      return {
+        url: url,
+        ok: false,
+        status: 0,
+        latencyMs: Date.now() - start,
+        title: "",
+        contentLength: 0,
+        error: err && err.message ? err.message : String(err),
+        checkedAt: checkedAt,
+      };
+    }
+  });
+
+  return {
+    ok: true,
+    mode: "site_check",
+    results: results,
+    checkedAt: checkedAt,
+  };
 }

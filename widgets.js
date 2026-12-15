@@ -131,6 +131,36 @@ const WidgetManager = (() => {
       defaultHeight: 400,
       defaultVisible: false,
     },
+    {
+      id: "ai-rss-digest",
+      title: "AI ニュースダイジェスト（RSS）",
+      desc: "登録したRSSフィードの新着記事を取得し、Geminiで3行要約＆重要度整理",
+      category: "AI",
+      defaultColSpan: 6,
+      minColSpan: MIN_COL_SPAN,
+      defaultHeight: null,
+      defaultVisible: false,
+    },
+    {
+      id: "ai-site-monitor",
+      title: "サイト死活＆変化 AI チェック",
+      desc: "登録サイトのHTTPステータス・応答速度・タイトル変化を監視し、異常時にAIが原因診断",
+      category: "AI",
+      defaultColSpan: 6,
+      minColSpan: MIN_COL_SPAN,
+      defaultHeight: null,
+      defaultVisible: false,
+    },
+    {
+      id: "ai-habit-tracker",
+      title: "習慣トラッカー × AI フィードバック",
+      desc: "直近7日間の習慣チェック＆連続記録を管理し、AIが続くコツと崩れやすい曜日を分析",
+      category: "AI",
+      defaultColSpan: 6,
+      minColSpan: MIN_COL_SPAN,
+      defaultHeight: null,
+      defaultVisible: false,
+    },
   ];
 
   const DEFAULT_LINKS = [

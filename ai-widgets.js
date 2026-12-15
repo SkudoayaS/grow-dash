@@ -5,6 +5,7 @@ const AiWidgets = (() => {
   const HABIT_STORAGE_KEY = "growdash_ai_habits_v1";
   const READCOACH_STORAGE_KEY = "growdash_ai_readcoach_v1";
   const GACHA_STORAGE_KEY = "growdash_ai_gacha_v1";
+  const THINKING_STORAGE_KEY = "growdash_ai_thinking_v1";
   const URL_LIBRARY_KEY = "growdash_widget_urls_v1";
   const VIDEO_LIBRARY_KEY = "growdash_widget_videos_v1";
   const MEMO_STORAGE_KEY = "growdash_widget_memo_v1";
@@ -1484,12 +1485,368 @@ const AiWidgets = (() => {
     return { init };
   })();
 
+  // ============================================================
+  // 25 & 26. AI 思考ボード（タブ切替：壁打ち・ブレスト / 意思決定マトリクス）
+  // ============================================================
+  const ThinkingBoard = (() => {
+    let state = {
+      activeTab: "brainstorm", // "brainstorm" | "matrix"
+      brainTheme: "",
+      brainResult: "",
+      brainAt: "",
+      brainHistory: [],
+      matrixTopic: "",
+      matrixOptions: "",
+      matrixCriteria: "効果, 手間・コスト, 即効性",
+      matrixResult: "",
+      matrixAt: "",
+      matrixHistory: [],
+    };
+    let busy = false;
+
+    function load() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(THINKING_STORAGE_KEY));
+        if (raw && typeof raw === "object") {
+          state = {
+            activeTab: raw.activeTab === "matrix" ? "matrix" : "brainstorm",
+            brainTheme: String(raw.brainTheme || ""),
+            brainResult: String(raw.brainResult || ""),
+            brainAt: String(raw.brainAt || ""),
+            brainHistory: Array.isArray(raw.brainHistory) ? raw.brainHistory : [],
+            matrixTopic: String(raw.matrixTopic || ""),
+            matrixOptions: String(raw.matrixOptions || ""),
+            matrixCriteria: String(raw.matrixCriteria || "効果, 手間・コスト, 即効性"),
+            matrixResult: String(raw.matrixResult || ""),
+            matrixAt: String(raw.matrixAt || ""),
+            matrixHistory: Array.isArray(raw.matrixHistory) ? raw.matrixHistory : [],
+          };
+        }
+      } catch {
+        // 初期状態維持
+      }
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(THINKING_STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        notify("AI思考ボードの保存に失敗しました");
+      }
+    }
+
+    function appendMemo(titleLabel, content) {
+      if (!content) return;
+      const cur = localStorage.getItem(MEMO_STORAGE_KEY) || "";
+      const stamp = formatShortTime(new Date().toISOString());
+      const block = `\n\n【${titleLabel} ${stamp}】\n${content}`;
+      const next = (cur + block).trim();
+      try {
+        localStorage.setItem(MEMO_STORAGE_KEY, next);
+        const ta = document.getElementById("quickMemoInput");
+        if (ta) ta.value = next;
+        notify("クイックメモに追記しました");
+      } catch {
+        notify("クイックメモへの保存に失敗しました");
+      }
+    }
+
+    function render() {
+      const tabBrain = document.getElementById("aiThinkTabBrain");
+      const tabMatrix = document.getElementById("aiThinkTabMatrix");
+      const paneBrain = document.getElementById("aiThinkPaneBrain");
+      const paneMatrix = document.getElementById("aiThinkPaneMatrix");
+      if (!paneBrain || !paneMatrix) return;
+
+      const isBrain = state.activeTab !== "matrix";
+      tabBrain?.classList.toggle("is-active", isBrain);
+      tabMatrix?.classList.toggle("is-active", !isBrain);
+      tabBrain?.setAttribute("aria-selected", String(isBrain));
+      tabMatrix?.setAttribute("aria-selected", String(!isBrain));
+      paneBrain.hidden = !isBrain;
+      paneMatrix.hidden = isBrain;
+
+      // 壁打ち結果・履歴
+      const brainBox = document.getElementById("aiBrainResultBox");
+      const brainBody = document.getElementById("aiBrainResultBody");
+      const brainSaveBtn = document.getElementById("aiBrainSaveMemoBtn");
+      const brainHistEl = document.getElementById("aiBrainHistory");
+      if (brainBox && brainBody) {
+        if (state.brainResult) {
+          brainBox.hidden = false;
+          brainBody.innerHTML = `<div class="ai-result-meta">壁打ち結果（${escapeHtml(formatShortTime(state.brainAt))}）</div><div class="ai-result-text">${formatAiText(state.brainResult)}</div>`;
+          if (brainSaveBtn) brainSaveBtn.hidden = false;
+        } else {
+          brainBox.hidden = true;
+          brainBody.innerHTML = "";
+          if (brainSaveBtn) brainSaveBtn.hidden = true;
+        }
+      }
+      if (brainHistEl) {
+        if (!state.brainHistory.length) {
+          brainHistEl.hidden = true;
+          brainHistEl.innerHTML = "";
+        } else {
+          brainHistEl.hidden = false;
+          brainHistEl.innerHTML =
+            `<div class="ai-sub-label">最近の壁打ち履歴</div>` +
+            state.brainHistory
+              .slice(0, 4)
+              .map(
+                (h, i) => `
+                <button type="button" class="ai-hist-item" data-brain-hist="${i}">
+                  <span class="ai-hist-title">${escapeHtml(h.theme)}</span>
+                  <span class="ai-hist-date">${escapeHtml(formatShortTime(h.at))}</span>
+                </button>`
+              )
+              .join("");
+        }
+      }
+
+      // 意思決定マトリクス結果・履歴
+      const matBox = document.getElementById("aiMatrixResultBox");
+      const matBody = document.getElementById("aiMatrixResultBody");
+      const matSaveBtn = document.getElementById("aiMatrixSaveMemoBtn");
+      const matHistEl = document.getElementById("aiMatrixHistory");
+      if (matBox && matBody) {
+        if (state.matrixResult) {
+          matBox.hidden = false;
+          matBody.innerHTML = `<div class="ai-result-meta">比較マトリクス（${escapeHtml(formatShortTime(state.matrixAt))}）</div><div class="ai-result-text">${formatAiText(state.matrixResult)}</div>`;
+          if (matSaveBtn) matSaveBtn.hidden = false;
+        } else {
+          matBox.hidden = true;
+          matBody.innerHTML = "";
+          if (matSaveBtn) matSaveBtn.hidden = true;
+        }
+      }
+      if (matHistEl) {
+        if (!state.matrixHistory.length) {
+          matHistEl.hidden = true;
+          matHistEl.innerHTML = "";
+        } else {
+          matHistEl.hidden = false;
+          matHistEl.innerHTML =
+            `<div class="ai-sub-label">最近の比較履歴</div>` +
+            state.matrixHistory
+              .slice(0, 4)
+              .map(
+                (h, i) => `
+                <button type="button" class="ai-hist-item" data-matrix-hist="${i}">
+                  <span class="ai-hist-title">${escapeHtml(h.label)}</span>
+                  <span class="ai-hist-date">${escapeHtml(formatShortTime(h.at))}</span>
+                </button>`
+              )
+              .join("");
+        }
+      }
+    }
+
+    async function runBrainstorm() {
+      if (busy) return;
+      const input = document.getElementById("aiBrainThemeInput");
+      const theme = String(input?.value || "").trim();
+      if (!theme) {
+        showBanner("aiThinkErrorBanner", "壁打ちしたいテーマや企画案を入力してください");
+        return;
+      }
+
+      busy = true;
+      showBanner("aiThinkErrorBanner", "");
+      const btn = document.getElementById("aiBrainRunBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "✨ 思考中...";
+      }
+
+      try {
+        const res = await callGasAi({
+          systemPrompt:
+            "あなたは鋭い視点を持つ戦略アドバイザーです。ユーザーの案をただ肯定するのではなく、思考を深めるための3つの異なる視点を簡潔かつ建設的に提示します。",
+          prompt: `以下のテーマについて、次の3つの観点で壁打ちフィードバックを返してください（各2〜3行で簡潔に）：\n### 1. 逆の視点（あえて反対側から見ると）\n### 2. 見落としやすいリスク・落とし穴\n### 3. 別アプローチ・もっと小さく試す案\n\n最後に「次に検証すべき問い」を1つだけ添えてください。\n\n【テーマ】\n${theme}`,
+          temperature: 0.7,
+          maxOutputTokens: 1000,
+        });
+
+        state.brainTheme = theme;
+        state.brainResult = res.text;
+        state.brainAt = res.updatedAt || new Date().toISOString();
+        state.brainHistory.unshift({
+          theme: theme.slice(0, 48),
+          fullTheme: theme,
+          result: res.text,
+          at: state.brainAt,
+        });
+        state.brainHistory = state.brainHistory.slice(0, 5);
+        save();
+        render();
+        notify("3視点の壁打ち結果を生成しました");
+      } catch (err) {
+        showBanner("aiThinkErrorBanner", err.message || "壁打ち生成に失敗しました");
+      } finally {
+        busy = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "✨ 3視点で壁打ち";
+        }
+      }
+    }
+
+    async function runMatrix() {
+      if (busy) return;
+      const topicEl = document.getElementById("aiMatrixTopicInput");
+      const optsEl = document.getElementById("aiMatrixOptionsInput");
+      const critEl = document.getElementById("aiMatrixCriteriaInput");
+
+      const topic = String(topicEl?.value || "").trim();
+      const rawOpts = String(optsEl?.value || "").trim();
+      const criteria = String(critEl?.value || "").trim() || "効果, 手間・コスト, 即効性";
+      const options = rawOpts
+        .split(/[\n,、]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 4);
+
+      if (options.length < 2) {
+        showBanner("aiThinkErrorBanner", "比較する選択肢を2つ以上入力してください（改行またはカンマ区切り）");
+        return;
+      }
+
+      busy = true;
+      showBanner("aiThinkErrorBanner", "");
+      const btn = document.getElementById("aiMatrixRunBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "⚖ 比較中...";
+      }
+
+      try {
+        const res = await callGasAi({
+          systemPrompt:
+            "あなたはロジカルな意思決定コンサルタントです。複数の選択肢を客観的に比較し、迷わず選べるように整理します。",
+          prompt: `以下の選択肢を比較し、意思決定マトリクスを作成してください。\n構成：\n### 各案の評価（${criteria} を ◎/○/△ で評価＋メリット・デメリット各1行）\n### 総合おすすめと決め手（どれをどんな条件なら選ぶべきか、3行以内で明確に結論を出す）\n\n【判断テーマ】${topic || "指定なし"}\n【選択肢】\n${options.map((o, i) => `${i + 1}. ${o}`).join("\n")}\n【重視する軸】${criteria}`,
+          temperature: 0.4,
+          maxOutputTokens: 1100,
+        });
+
+        state.matrixTopic = topic;
+        state.matrixOptions = rawOpts;
+        state.matrixCriteria = criteria;
+        state.matrixResult = res.text;
+        state.matrixAt = res.updatedAt || new Date().toISOString();
+        state.matrixHistory.unshift({
+          label: (topic || options.join(" vs ")).slice(0, 48),
+          topic,
+          options: rawOpts,
+          criteria,
+          result: res.text,
+          at: state.matrixAt,
+        });
+        state.matrixHistory = state.matrixHistory.slice(0, 5);
+        save();
+        render();
+        notify("意思決定マトリクスを作成しました");
+      } catch (err) {
+        showBanner("aiThinkErrorBanner", err.message || "比較表の作成に失敗しました");
+      } finally {
+        busy = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "⚖ 比較表を作成";
+        }
+      }
+    }
+
+    function init() {
+      load();
+
+      const brainInput = document.getElementById("aiBrainThemeInput");
+      if (brainInput && state.brainTheme) brainInput.value = state.brainTheme;
+      const topicEl = document.getElementById("aiMatrixTopicInput");
+      if (topicEl && state.matrixTopic) topicEl.value = state.matrixTopic;
+      const optsEl = document.getElementById("aiMatrixOptionsInput");
+      if (optsEl && state.matrixOptions) optsEl.value = state.matrixOptions;
+      const critEl = document.getElementById("aiMatrixCriteriaInput");
+      if (critEl && state.matrixCriteria) critEl.value = state.matrixCriteria;
+
+      render();
+
+      document.getElementById("aiThinkTabBrain")?.addEventListener("click", () => {
+        showBanner("aiThinkErrorBanner", "");
+        state.activeTab = "brainstorm";
+        save();
+        render();
+      });
+
+      document.getElementById("aiThinkTabMatrix")?.addEventListener("click", () => {
+        showBanner("aiThinkErrorBanner", "");
+        state.activeTab = "matrix";
+        save();
+        render();
+      });
+
+      document.getElementById("aiBrainForm")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        runBrainstorm();
+      });
+
+      document.getElementById("aiMatrixForm")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        runMatrix();
+      });
+
+      document.getElementById("aiBrainSaveMemoBtn")?.addEventListener("click", () => {
+        appendMemo(`AI壁打ち: ${state.brainTheme.slice(0, 20)}`, state.brainResult);
+      });
+
+      document.getElementById("aiMatrixSaveMemoBtn")?.addEventListener("click", () => {
+        appendMemo(`意思決定: ${(state.matrixTopic || "比較").slice(0, 20)}`, state.matrixResult);
+      });
+
+      document.getElementById("aiBrainHistory")?.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-brain-hist]");
+        if (!btn) return;
+        const item = state.brainHistory[Number(btn.dataset.brainHist)];
+        if (!item) return;
+        state.brainTheme = item.fullTheme || item.theme;
+        state.brainResult = item.result;
+        state.brainAt = item.at;
+        const inp = document.getElementById("aiBrainThemeInput");
+        if (inp) inp.value = state.brainTheme;
+        save();
+        render();
+      });
+
+      document.getElementById("aiMatrixHistory")?.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-matrix-hist]");
+        if (!btn) return;
+        const item = state.matrixHistory[Number(btn.dataset.matrixHist)];
+        if (!item) return;
+        state.matrixTopic = item.topic || "";
+        state.matrixOptions = item.options || "";
+        state.matrixCriteria = item.criteria || "効果, 手間・コスト, 即効性";
+        state.matrixResult = item.result;
+        state.matrixAt = item.at;
+        const t = document.getElementById("aiMatrixTopicInput");
+        const o = document.getElementById("aiMatrixOptionsInput");
+        const c = document.getElementById("aiMatrixCriteriaInput");
+        if (t) t.value = state.matrixTopic;
+        if (o) o.value = state.matrixOptions;
+        if (c) c.value = state.matrixCriteria;
+        save();
+        render();
+      });
+    }
+
+    return { init };
+  })();
+
   function init() {
     RssDigest.init();
     SiteMonitor.init();
     HabitTracker.init();
     ReadCoach.init();
     IdeaGacha.init();
+    ThinkingBoard.init();
   }
 
   return { init, callGasAi, callGasGet };

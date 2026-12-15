@@ -4175,3 +4175,59 @@ a.ai-seed-title:hover {
   font-size: 0.68rem;
   color: var(--text-muted);
 }
+
+/* Phase 3: AI 思考ボード（タブ切替：壁打ち・意思決定） */
+.ai-tab-bar {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+}
+
+.ai-tab-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.ai-tab-btn.is-active {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.85), rgba(37, 99, 235, 0.8));
+  color: #ffffff;
+}
+
+.ai-think-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-think-pane[hidden] {
+  display: none;
+}
+
+.ai-think-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 76px;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.ai-form-footer {
+  display: flex;
+  justify-content: flex-end;
+}

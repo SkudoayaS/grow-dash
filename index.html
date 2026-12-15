@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=20261215b" />
+  <link rel="stylesheet" href="./styles.css?v=20261215c" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -592,6 +592,67 @@
             <div class="ai-hist-list" id="aiGachaHistory" hidden></div>
           </article>
         </div>
+
+        <!-- 25 & 26. AI 思考ボード（タブ切替：壁打ち・ブレスト / 意思決定マトリクス） -->
+        <div class="widget-item" data-widget-id="ai-thinking-board">
+          <article class="glass-card ai-widget-card">
+            <div class="ai-widget-head">
+              <div>
+                <div class="ai-title-row">
+                  <p class="card-kicker">AI 思考ボード</p>
+                  <span class="ai-badge">壁打ち × 意思決定</span>
+                </div>
+                <p class="ai-meta-line">タブ切替で3視点の壁打ち・選択肢の比較マトリクスを作成</p>
+              </div>
+              <div class="ai-tab-bar" role="tablist" aria-label="AI思考ボードモード">
+                <button type="button" class="ai-tab-btn is-active" id="aiThinkTabBrain" role="tab" aria-selected="true">💡 壁打ち</button>
+                <button type="button" class="ai-tab-btn" id="aiThinkTabMatrix" role="tab" aria-selected="false">⚖ 意思決定</button>
+              </div>
+            </div>
+
+            <div class="ai-error-banner" id="aiThinkErrorBanner" hidden></div>
+
+            <!-- タブ1: 壁打ち・ブレスト -->
+            <div class="ai-think-pane" id="aiThinkPaneBrain" role="tabpanel">
+              <form class="ai-think-form" id="aiBrainForm">
+                <textarea id="aiBrainThemeInput" class="text-input ai-textarea" rows="3" placeholder="壁打ちしたいテーマ・企画・悩みを入力（例：HPの新規集客で記事を増やすべきか、SNSを強化すべきか）"></textarea>
+                <div class="ai-form-footer">
+                  <button type="submit" class="ai-btn-primary" id="aiBrainRunBtn">✨ 3視点で壁打ち</button>
+                </div>
+              </form>
+
+              <div class="ai-result-box" id="aiBrainResultBox" hidden>
+                <div id="aiBrainResultBody"></div>
+                <div class="ai-pick-actions">
+                  <button type="button" class="ai-btn-sub" id="aiBrainSaveMemoBtn" hidden>📝 クイックメモに追記</button>
+                </div>
+              </div>
+
+              <div class="ai-hist-list" id="aiBrainHistory" hidden></div>
+            </div>
+
+            <!-- タブ2: 意思決定マトリクス -->
+            <div class="ai-think-pane" id="aiThinkPaneMatrix" role="tabpanel" hidden>
+              <form class="ai-think-form" id="aiMatrixForm">
+                <input type="text" id="aiMatrixTopicInput" class="text-input" placeholder="判断テーマ（任意・例：次のツール選定）" maxlength="60" />
+                <textarea id="aiMatrixOptionsInput" class="text-input ai-textarea" rows="3" placeholder="比較したい選択肢を2〜4つ入力（改行またはカンマ区切り）&#10;例：&#10;A案: 自社HPにブログ追加&#10;B案: noteで発信&#10;C案: Xで毎日投稿"></textarea>
+                <input type="text" id="aiMatrixCriteriaInput" class="text-input" placeholder="重視する軸（例：効果, 手間・コスト, 即効性）" value="効果, 手間・コスト, 即効性" />
+                <div class="ai-form-footer">
+                  <button type="submit" class="ai-btn-primary" id="aiMatrixRunBtn">⚖ 比較表を作成</button>
+                </div>
+              </form>
+
+              <div class="ai-result-box" id="aiMatrixResultBox" hidden>
+                <div id="aiMatrixResultBody"></div>
+                <div class="ai-pick-actions">
+                  <button type="button" class="ai-btn-sub" id="aiMatrixSaveMemoBtn" hidden>📝 クイックメモに追記</button>
+                </div>
+              </div>
+
+              <div class="ai-hist-list" id="aiMatrixHistory" hidden></div>
+            </div>
+          </article>
+        </div>
       </div>
     </main>
   </div>
@@ -923,11 +984,11 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./gsc-api.js?v=20261204b"></script>
   <script src="./app.js?v=20261205a"></script>
-  <script src="./widgets.js?v=20261215b"></script>
+  <script src="./widgets.js?v=20261215c"></script>
   <script src="./video-widget.js?v=20261208a"></script>
   <script src="./url-widget.js?v=20261208b"></script>
   <script src="./ga4-realtime-widget.js?v=20261206d"></script>
-  <script src="./ai-widgets.js?v=20261215b"></script>
-  <script src="./cloud-sync.js?v=20261215b"></script>
+  <script src="./ai-widgets.js?v=20261215c"></script>
+  <script src="./cloud-sync.js?v=20261215c"></script>
 </body>
 </html>

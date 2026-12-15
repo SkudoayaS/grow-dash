@@ -181,6 +181,16 @@ const WidgetManager = (() => {
       defaultHeight: null,
       defaultVisible: false,
     },
+    {
+      id: "ai-thinking-board",
+      title: "AI 思考ボード（壁打ち・意思決定）",
+      desc: "タブ切替で「3視点の壁打ち・ブレスト」と「選択肢の意思決定マトリクス」を実行",
+      category: "AI",
+      defaultColSpan: 6,
+      minColSpan: MIN_COL_SPAN,
+      defaultHeight: null,
+      defaultVisible: false,
+    },
   ];
 
   const DEFAULT_LINKS = [

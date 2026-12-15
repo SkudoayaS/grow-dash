@@ -445,7 +445,7 @@ function callGeminiAi_(req) {
   }
 
   const systemPrompt = String((req && req.systemPrompt) || "").trim();
-  const model = String(props.getProperty("GEMINI_MODEL") || "gemini-2.5-flash").trim();
+  const model = String(props.getProperty("GEMINI_MODEL") || "gemini-3.5-flash-lite").trim();
   const tempNum = Number(req && req.temperature);
   const temperature = isNaN(tempNum) ? 0.5 : Math.max(0, Math.min(1.5, tempNum));
   const maxTokNum = Number(req && req.maxOutputTokens);

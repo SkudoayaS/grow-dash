@@ -18,7 +18,17 @@
  */
 
 // 任意の簡易保護トークン（空文字ならトークンなしで動作。設定した場合はダッシュボード側にも同じ値を入力）
+// ※本番運用時はスクリプトプロパティ「API_TOKEN」または .gitignore 済みの gas/Secrets.gs（SECRET_API_TOKEN）で設定推奨
 const API_TOKEN = "";
+
+function getApiToken_() {
+  const prop = PropertiesService.getScriptProperties().getProperty("API_TOKEN");
+  if (prop) return String(prop).trim();
+  if (typeof SECRET_API_TOKEN !== "undefined" && SECRET_API_TOKEN) {
+    return String(SECRET_API_TOKEN).trim();
+  }
+  return String(API_TOKEN || "").trim();
+}
 
 function authorizeOnce() {
   const sites = fetchSites_();
@@ -29,9 +39,12 @@ function authorizeOnce() {
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
-    if (API_TOKEN && params.token !== API_TOKEN) {
+    const expectedToken = getApiToken_();
+    if (expectedToken && String(params.token || "").trim() !== expectedToken) {
       return jsonResponse_({ error: "トークンが一致しません" });
     }
+
+    if (params.action === "seoMonitor") return jsonResponse_(seoMonitor_(params));
 
     if (params.action === "ogp") {
       return jsonResponse_(fetchOgp_(params.url || ""));
@@ -250,7 +263,8 @@ function doPost(e) {
   try {
     const raw = (e && e.postData && e.postData.contents) || "{}";
     const body = JSON.parse(raw);
-    if (API_TOKEN && body.token !== API_TOKEN) {
+    const expectedToken = getApiToken_();
+    if (expectedToken && String(body.token || "").trim() !== expectedToken) {
       return jsonResponse_({ error: "トークンが一致しません" });
     }
     if (body.action === "sync_save") {
@@ -911,4 +925,25 @@ function checkSites_(rawUrls) {
     results: results,
     checkedAt: checkedAt,
   };
+}
+
+function seoMonitor_(params) {
+  const input = String(params.monitorToken || "");
+  if (!/^[0-9a-f]{64}$/.test(input) || Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, input)) !== "0kpHxR4x8SJKSNbfoSAqoFpn0R5Oq9ag66yrBgo65IE=") return {error:"Unauthorized"};
+  const end = params.end;
+  const date = new Date(end + "T00:00:00Z");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || !isFinite(+date) || Math.abs(Date.now() - date.getTime()) > 14*86400000) return {error:"Invalid date"};
+  const queries = ["名古屋 ニューハーフ","ニューハーフ 名古屋","名古屋ニューハーフ","名古屋 ニューハーフヘルス","名古屋ニューハーフヘルス","名古屋 ニューハーフ ヘルス","ニューハーフヘルス 名古屋","ニューハーフヘルス名古屋"];
+  function read(days, dimensions) {
+    const result = queryAnalytics_("sc-domain:excia-1nh.com", {
+      startDate:new Date(+date-(days-1)*86400000).toISOString().slice(0,10),
+      endDate:end, dimensions:dimensions, dataState:"final", rowLimit:25000,
+      dimensionFilterGroups:[{filters:[{dimension:"query",operator:"includingRegex",expression:"^("+queries.join("|")+")$"}]}]
+    });
+    return (result.rows||[]).map(r=>({
+      keys:days===7?[r.keys[0],r.keys[1].split(/[?#]/)[0]]:r.keys,
+      impressions:r.impressions,clicks:r.clicks,position:r.position
+    }));
+  }
+  return {end:end,dailyQueries:read(28,["date","query"]),pages:read(7,["query","page"])};
 }

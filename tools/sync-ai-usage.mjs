@@ -4,9 +4,41 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
+const DEFAULT_ENV_PATH = path.join(os.homedir(), "discord-agy-bot", ".env");
+
+function loadEnvFile(envPath) {
+  const result = {};
+  try {
+    const raw = fs.readFileSync(envPath, "utf8");
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eqIdx = trimmed.indexOf("=");
+      if (eqIdx === -1) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key) result[key] = val;
+    }
+  } catch {
+    // .env が無くても環境変数から読める場合は続行
+  }
+  return result;
+}
+
+const envMap = loadEnvFile(process.env.GROWDASH_ENV_PATH || DEFAULT_ENV_PATH);
 const GAS_URL =
-  process.env.GROWDASH_GAS_URL ||
+  (process.env.GROWDASH_GAS_URL || process.env.GSC_GAS_URL || envMap.GSC_GAS_URL || "").trim() ||
   "https://script.google.com/macros/s/AKfycbyplaVZuUuiVLe3Rh5QB_6c6EwMAIdLx13ElTiKtd7NJTtrZFfZKv-Dr-AQy_TUNSO9/exec";
+const GAS_TOKEN = (
+  process.env.GROWDASH_GAS_TOKEN ||
+  process.env.GSC_GAS_TOKEN ||
+  envMap.GROWDASH_GAS_TOKEN ||
+  envMap.GSC_GAS_TOKEN ||
+  ""
+).trim();
 
 // 5時間枠・週間（7日）枠の上限目安（体感に合わせて調整可能）
 const NEON_5H_LIMIT = Number(process.env.NEON_5H_LIMIT) || 500;
@@ -194,6 +226,7 @@ async function main() {
 
   const payload = {
     action: "ai_quota_set",
+    ...(GAS_TOKEN ? { token: GAS_TOKEN } : {}),
     source: "auto",
     neonPct,
     neonResetAt,
@@ -214,10 +247,20 @@ async function main() {
     redirect: "follow",
     headers: { "Content-Type": "text/plain; charset=utf-8" },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(30000),
   });
   const text = await resp.text();
   if (!resp.ok) {
     throw new Error(`HTTP ${resp.status}: ${text.slice(0, 200)}`);
+  }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`Invalid JSON response: ${text.slice(0, 200)}`);
+  }
+  if (parsed && parsed.error) {
+    throw new Error(`GAS error: ${parsed.error}`);
   }
   console.log("Synced:", text);
 }

@@ -1856,6 +1856,7 @@ const AiWidgets = (() => {
     let state = {
       jpyPerUsd: 155,
       geminiBudgetJpy: 1000,
+      geminiDailyLimit: 1000,
       chatgptBudgetJpy: 3000,
       chatgptPlanLabel: "ChatGPT Plus / API",
       chatgptManualDays: {}, // { "yyyy-MM-dd": count }
@@ -1871,6 +1872,7 @@ const AiWidgets = (() => {
           state = {
             jpyPerUsd: Math.max(50, Math.min(500, Number(raw.jpyPerUsd) || 155)),
             geminiBudgetJpy: Math.max(0, Number(raw.geminiBudgetJpy) || 1000),
+            geminiDailyLimit: Math.max(1, Number(raw.geminiDailyLimit) || 1000),
             chatgptBudgetJpy: Math.max(0, Number(raw.chatgptBudgetJpy) || 3000),
             chatgptPlanLabel: String(raw.chatgptPlanLabel || "ChatGPT Plus / API"),
             chatgptManualDays: raw.chatgptManualDays && typeof raw.chatgptManualDays === "object" ? raw.chatgptManualDays : {},
@@ -1908,6 +1910,41 @@ const AiWidgets = (() => {
       return `¥${Math.round(jpy).toLocaleString("ja-JP")}`;
     }
 
+    function calcPct(used, limit) {
+      if (!limit || limit <= 0) return 0;
+      return Math.min(100, Math.max(0, (Number(used || 0) / Number(limit)) * 100));
+    }
+
+    function fmtPct(pct) {
+      if (pct === 0) return "0%";
+      if (pct < 0.1) return "<0.1%";
+      if (pct < 10) return `${pct.toFixed(1)}%`;
+      return `${Math.round(pct)}%`;
+    }
+
+    function pctLevel(pct) {
+      if (pct >= 90) return "is-danger";
+      if (pct >= 70) return "is-warn";
+      return "";
+    }
+
+    function renderModelChips(models, emptyText) {
+      if (!Array.isArray(models) || !models.length) {
+        return `<div class="ai-usage-models-empty">${escapeHtml(emptyText)}</div>`;
+      }
+      const sumTok = models.reduce((s, m) => s + (Number(m.totalTokens) || 0), 0);
+      return `<div class="ai-usage-models">${models
+        .slice(0, 5)
+        .map((m) => {
+          const share = sumTok > 0 ? Math.round(((Number(m.totalTokens) || 0) / sumTok) * 100) : 0;
+          return `<div class="ai-usage-model-row">
+            <span class="ai-usage-model-name">${escapeHtml(m.model)}</span>
+            <span class="ai-usage-model-stat">${fmtNum(m.requests)}回 / ${escapeHtml(fmtTokens(m.totalTokens))}${sumTok > 0 ? ` (${share}%)` : ""}</span>
+          </div>`;
+        })
+        .join("")}</div>`;
+    }
+
     function renderMiniBars(items, valueKey, unitLabel) {
       if (!Array.isArray(items) || !items.length) return "";
       const maxVal = Math.max(...items.map((x) => Number(x[valueKey]) || 0), 1);
@@ -1937,7 +1974,7 @@ const AiWidgets = (() => {
       if (metaEl) {
         metaEl.textContent = state.fetchedAt
           ? `${thisMonth} 集計 ・ 最終取得 ${formatShortTime(state.fetchedAt)}`
-          : "「最新を取得」で Gemini / OpenAI 使用量を読み込み";
+          : "「最新を取得」で Gemini / ChatGPT 使用率を読み込み";
       }
 
       // --- Gemini カード ---
@@ -1946,31 +1983,38 @@ const AiWidgets = (() => {
         const m = g.month || {};
         const td = g.today || {};
         const estJpy = (Number(m.estimatedUsd) || 0) * state.jpyPerUsd;
-        const pct = state.geminiBudgetJpy > 0 ? Math.min(100, Math.round((estJpy / state.geminiBudgetJpy) * 100)) : 0;
+        const dayPct = calcPct(td.requests || 0, state.geminiDailyLimit);
+        const budgetPct = calcPct(estJpy, state.geminiBudgetJpy);
+        const mainPct = Math.max(dayPct, budgetPct);
+        const remainPct = Math.max(0, 100 - mainPct);
+
         gemCard.innerHTML = `
           <div class="ai-usage-card-head">
-            <div class="ai-usage-brand"><span class="ai-usage-dot is-gemini"></span><strong>Gemini API</strong></div>
+            <div class="ai-usage-brand"><span class="ai-usage-dot is-gemini"></span><strong>Gemini</strong></div>
             <span class="ai-usage-model">${escapeHtml(g.model || "gemini")}</span>
           </div>
-          <div class="ai-usage-kpi-row">
-            <div class="ai-usage-kpi">
-              <span class="ai-usage-kpi-lbl">今月トークン</span>
-              <strong class="ai-usage-kpi-val">${escapeHtml(fmtTokens(m.totalTokens))}</strong>
-              <span class="ai-usage-kpi-sub">入力 ${escapeHtml(fmtTokens(m.promptTokens))} / 出力 ${escapeHtml(fmtTokens(m.outputTokens))}</span>
-            </div>
-            <div class="ai-usage-kpi">
-              <span class="ai-usage-kpi-lbl">今月推定コスト</span>
-              <strong class="ai-usage-kpi-val">${escapeHtml(fmtJpy(m.estimatedUsd))}</strong>
-              <span class="ai-usage-kpi-sub">今月 ${fmtNum(m.requests)}回（今日 ${fmtNum(td.requests)}回）</span>
+          <div class="ai-usage-hero">
+            <div class="ai-usage-hero-pct ${pctLevel(mainPct)}">${escapeHtml(fmtPct(mainPct))}</div>
+            <div class="ai-usage-hero-sub">
+              <span>上限使用率（残り ${escapeHtml(fmtPct(remainPct))}）</span>
+              <small>今日 ${fmtNum(td.requests)}回 / 今月 ${fmtNum(m.requests)}回 ・ ${escapeHtml(fmtTokens(m.totalTokens))} tok</small>
             </div>
           </div>
           <div class="ai-usage-meter-wrap">
             <div class="ai-usage-meter-head">
-              <span>月間予算目安（¥${fmtNum(state.geminiBudgetJpy)}）</span>
-              <span>${pct}%</span>
+              <span>本日リクエスト上限（${fmtNum(td.requests)} / ${fmtNum(state.geminiDailyLimit)}回）</span>
+              <strong>${escapeHtml(fmtPct(dayPct))}</strong>
             </div>
-            <div class="ai-usage-meter"><div class="ai-usage-meter-fill is-gemini" style="width:${pct}%"></div></div>
+            <div class="ai-usage-meter"><div class="ai-usage-meter-fill is-gemini ${pctLevel(dayPct)}" style="width:${Math.max(dayPct, td.requests > 0 ? 2 : 0)}%"></div></div>
           </div>
+          <div class="ai-usage-meter-wrap">
+            <div class="ai-usage-meter-head">
+              <span>月間予算上限（${escapeHtml(fmtJpy(m.estimatedUsd))} / ¥${fmtNum(state.geminiBudgetJpy)}）</span>
+              <strong>${escapeHtml(fmtPct(budgetPct))}</strong>
+            </div>
+            <div class="ai-usage-meter"><div class="ai-usage-meter-fill is-gemini ${pctLevel(budgetPct)}" style="width:${Math.max(budgetPct, estJpy > 0 ? 2 : 0)}%"></div></div>
+          </div>
+          ${renderModelChips(g.models || [], "使用中モデルを取得待機中")}
           ${renderMiniBars(g.recent7 || [], "totalTokens", " tokens")}
           <div class="ai-usage-links">
             <a href="https://aistudio.google.com/app/usage" target="_blank" rel="noopener noreferrer">AI Studio 利用状況 ↗</a>
@@ -1979,10 +2023,10 @@ const AiWidgets = (() => {
       } else {
         gemCard.innerHTML = `
           <div class="ai-usage-card-head">
-            <div class="ai-usage-brand"><span class="ai-usage-dot is-gemini"></span><strong>Gemini API</strong></div>
-            <span class="ai-usage-model">自動記録</span>
+            <div class="ai-usage-brand"><span class="ai-usage-dot is-gemini"></span><strong>Gemini</strong></div>
+            <span class="ai-usage-model">自動取得</span>
           </div>
-          <p class="ai-empty-hint">「最新を取得」を押すと、GROW DASH 経由の Gemini 利用回数・トークン数・推定コストを自動表示します。</p>
+          <p class="ai-empty-hint">「最新を取得」を押すと、使用中モデルと上限パーセンテージを表示します。</p>
           <div class="ai-usage-links">
             <a href="https://aistudio.google.com/app/usage" target="_blank" rel="noopener noreferrer">AI Studio 利用状況 ↗</a>
           </div>`;
@@ -1997,31 +2041,29 @@ const AiWidgets = (() => {
 
       if (o && o.configured && !o.error) {
         const monthJpy = (Number(o.monthUsd) || 0) * state.jpyPerUsd;
-        const pct = state.chatgptBudgetJpy > 0 ? Math.min(100, Math.round((monthJpy / state.chatgptBudgetJpy) * 100)) : 0;
+        const budgetPct = calcPct(monthJpy, state.chatgptBudgetJpy);
+        const remainPct = Math.max(0, 100 - budgetPct);
+
         gptCard.innerHTML = `
           <div class="ai-usage-card-head">
-            <div class="ai-usage-brand"><span class="ai-usage-dot is-chatgpt"></span><strong>ChatGPT / OpenAI API</strong></div>
+            <div class="ai-usage-brand"><span class="ai-usage-dot is-chatgpt"></span><strong>ChatGPT / OpenAI</strong></div>
             <span class="ai-usage-model">API 自動取得</span>
           </div>
-          <div class="ai-usage-kpi-row">
-            <div class="ai-usage-kpi">
-              <span class="ai-usage-kpi-lbl">今月利用額</span>
-              <strong class="ai-usage-kpi-val">${escapeHtml(fmtJpy(o.monthUsd))}</strong>
-              <span class="ai-usage-kpi-sub">$${Number(o.monthUsd || 0).toFixed(3)}</span>
-            </div>
-            <div class="ai-usage-kpi">
-              <span class="ai-usage-kpi-lbl">今月トークン</span>
-              <strong class="ai-usage-kpi-val">${escapeHtml(fmtTokens(o.monthTokens))}</strong>
-              <span class="ai-usage-kpi-sub">${fmtNum(o.monthRequests)}回リクエスト</span>
+          <div class="ai-usage-hero">
+            <div class="ai-usage-hero-pct ${pctLevel(budgetPct)}">${escapeHtml(fmtPct(budgetPct))}</div>
+            <div class="ai-usage-hero-sub">
+              <span>月間予算使用率（残り ${escapeHtml(fmtPct(remainPct))}）</span>
+              <small>${escapeHtml(fmtJpy(o.monthUsd))}（$${Number(o.monthUsd || 0).toFixed(3)}）・ ${fmtNum(o.monthRequests)}回 / ${escapeHtml(fmtTokens(o.monthTokens))} tok</small>
             </div>
           </div>
           <div class="ai-usage-meter-wrap">
             <div class="ai-usage-meter-head">
-              <span>月間予算（¥${fmtNum(state.chatgptBudgetJpy)}）</span>
-              <span>${pct}%</span>
+              <span>月間予算上限（${escapeHtml(fmtJpy(o.monthUsd))} / ¥${fmtNum(state.chatgptBudgetJpy)}）</span>
+              <strong>${escapeHtml(fmtPct(budgetPct))}</strong>
             </div>
-            <div class="ai-usage-meter"><div class="ai-usage-meter-fill is-chatgpt" style="width:${pct}%"></div></div>
+            <div class="ai-usage-meter"><div class="ai-usage-meter-fill is-chatgpt ${pctLevel(budgetPct)}" style="width:${Math.max(budgetPct, monthJpy > 0 ? 2 : 0)}%"></div></div>
           </div>
+          ${renderModelChips(o.models || [], "今月の OpenAI API 利用はまだありません（利用するとモデル別に自動表示）")}
           ${renderMiniBars(o.recent7 || [], "usd", " USD")}
           <div class="ai-usage-links">
             <a href="https://platform.openai.com/usage" target="_blank" rel="noopener noreferrer">OpenAI Usage ↗</a>
@@ -2082,7 +2124,7 @@ const AiWidgets = (() => {
         state.fetchedAt = json.updatedAt || new Date().toISOString();
         save();
         render();
-        if (!silent) notify("AI 使用量を更新しました");
+        if (!silent) notify("AI 使用率を更新しました");
       } catch (err) {
         if (!silent) showBanner("aiUsageErrorBanner", err.message || "AI使用量の取得に失敗しました");
       } finally {
@@ -2097,9 +2139,11 @@ const AiWidgets = (() => {
     function init() {
       load();
 
+      const gemDailyEl = document.getElementById("aiUsageGemDailyInput");
       const gemBudgetEl = document.getElementById("aiUsageGemBudgetInput");
       const gptBudgetEl = document.getElementById("aiUsageGptBudgetInput");
       const rateEl = document.getElementById("aiUsageRateInput");
+      if (gemDailyEl) gemDailyEl.value = String(state.geminiDailyLimit);
       if (gemBudgetEl) gemBudgetEl.value = String(state.geminiBudgetJpy);
       if (gptBudgetEl) gptBudgetEl.value = String(state.chatgptBudgetJpy);
       if (rateEl) rateEl.value = String(state.jpyPerUsd);
@@ -2117,13 +2161,14 @@ const AiWidgets = (() => {
 
       cfgForm?.addEventListener("submit", (e) => {
         e.preventDefault();
+        state.geminiDailyLimit = Math.max(1, Number(gemDailyEl?.value) || 1000);
         state.geminiBudgetJpy = Math.max(0, Number(gemBudgetEl?.value) || 0);
         state.chatgptBudgetJpy = Math.max(0, Number(gptBudgetEl?.value) || 0);
         state.jpyPerUsd = Math.max(50, Math.min(500, Number(rateEl?.value) || 155));
         save();
         render();
         if (cfgForm) cfgForm.hidden = true;
-        notify("予算・為替設定を保存しました");
+        notify("上限・為替設定を保存しました");
       });
 
       document.getElementById("aiUsageChatgptCard")?.addEventListener("click", (e) => {

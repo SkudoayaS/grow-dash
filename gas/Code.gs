@@ -538,12 +538,18 @@ function recordGeminiUsage_(model, promptTokens, outputTokens, totalTokens) {
   } catch (e) {}
 
   const today = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy-MM-dd");
-  const cur = store.days[today] || { requests: 0, promptTokens: 0, outputTokens: 0, totalTokens: 0, model: model };
+  const cur = store.days[today] || { requests: 0, promptTokens: 0, outputTokens: 0, totalTokens: 0, model: model, models: {} };
   cur.requests += 1;
   cur.promptTokens += Number(promptTokens) || 0;
   cur.outputTokens += Number(outputTokens) || 0;
   cur.totalTokens += Number(totalTokens) || 0;
   cur.model = model || cur.model || "";
+  if (!cur.models || typeof cur.models !== "object") cur.models = {};
+  const mKey = String(model || "gemini").trim();
+  const mCur = cur.models[mKey] || { requests: 0, totalTokens: 0 };
+  mCur.requests += 1;
+  mCur.totalTokens += Number(totalTokens) || 0;
+  cur.models[mKey] = mCur;
   store.days[today] = cur;
 
   // 直近45日分のみ保持してプロパティ肥大化を防止
@@ -579,6 +585,7 @@ function getAiUsageSummary_() {
   let monthPrompt = 0;
   let monthOutput = 0;
   let monthTotal = 0;
+  const gemModelMap = {};
   Object.keys(gemStore.days).forEach((d) => {
     if (d.indexOf(thisMonth) === 0) {
       const row = gemStore.days[d] || {};
@@ -586,8 +593,26 @@ function getAiUsageSummary_() {
       monthPrompt += Number(row.promptTokens) || 0;
       monthOutput += Number(row.outputTokens) || 0;
       monthTotal += Number(row.totalTokens) || 0;
+      if (row.models && typeof row.models === "object") {
+        Object.keys(row.models).forEach((mk) => {
+          const mv = row.models[mk] || {};
+          if (!gemModelMap[mk]) gemModelMap[mk] = { model: mk, requests: 0, totalTokens: 0 };
+          gemModelMap[mk].requests += Number(mv.requests) || 0;
+          gemModelMap[mk].totalTokens += Number(mv.totalTokens) || 0;
+        });
+      } else if (row.model && (Number(row.requests) || 0) > 0) {
+        if (!gemModelMap[row.model]) gemModelMap[row.model] = { model: row.model, requests: 0, totalTokens: 0 };
+        gemModelMap[row.model].requests += Number(row.requests) || 0;
+        gemModelMap[row.model].totalTokens += Number(row.totalTokens) || 0;
+      }
     }
   });
+  const gemModels = Object.keys(gemModelMap)
+    .map((k) => gemModelMap[k])
+    .sort((a, b) => b.totalTokens - a.totalTokens);
+  if (!gemModels.length && gemConfigured) {
+    gemModels.push({ model: gemModel, requests: 0, totalTokens: 0 });
+  }
 
   // 直近7日配列
   const recent7 = [];
@@ -609,6 +634,7 @@ function getAiUsageSummary_() {
   const gemini = {
     configured: gemConfigured,
     model: gemModel,
+    models: gemModels,
     today: gemToday,
     month: {
       month: thisMonth,
@@ -626,8 +652,10 @@ function getAiUsageSummary_() {
   let openai = {
     configured: Boolean(openaiKey),
     monthUsd: 0,
+    todayUsd: 0,
     monthTokens: 0,
     monthRequests: 0,
+    models: [],
     recent7: [],
     error: "",
   };
@@ -660,6 +688,7 @@ function getAiUsageSummary_() {
           dayMap[dk] = (dayMap[dk] || 0) + dayUsd;
         });
         openai.monthUsd = Number(sumUsd.toFixed(4));
+        openai.todayUsd = Number((dayMap[today] || 0).toFixed(4));
         for (let i = 6; i >= 0; i--) {
           const dt = new Date();
           dt.setDate(dt.getDate() - i);
@@ -673,10 +702,12 @@ function getAiUsageSummary_() {
             : "OpenAI API エラー (HTTP " + costCode + ")";
       }
 
-      // Usage API（任意・取れればトークン＆回数も加算）
+      // Usage API（モデル別内訳・トークン＆回数も自動取得）
       if (!openai.error) {
         const usageUrl =
-          "https://api.openai.com/v1/organization/usage/completions?start_time=" + startSec + "&bucket_width=1d&limit=31";
+          "https://api.openai.com/v1/organization/usage/completions?start_time=" +
+          startSec +
+          "&bucket_width=1d&limit=31&group_by[]=model";
         const uResp = UrlFetchApp.fetch(usageUrl, {
           muteHttpExceptions: true,
           headers: { Authorization: "Bearer " + openaiKey },
@@ -685,14 +716,24 @@ function getAiUsageSummary_() {
           const uJson = JSON.parse(uResp.getContentText() || "{}");
           let tok = 0;
           let reqs = 0;
+          const modelMap = {};
           (uJson.data || []).forEach((bucket) => {
             (bucket.results || []).forEach((r) => {
-              tok += (Number(r.input_tokens) || 0) + (Number(r.output_tokens) || 0);
-              reqs += Number(r.num_model_requests) || 0;
+              const t = (Number(r.input_tokens) || 0) + (Number(r.output_tokens) || 0);
+              const q = Number(r.num_model_requests) || 0;
+              tok += t;
+              reqs += q;
+              const mName = String(r.model || "openai").trim();
+              if (!modelMap[mName]) modelMap[mName] = { model: mName, requests: 0, totalTokens: 0 };
+              modelMap[mName].requests += q;
+              modelMap[mName].totalTokens += t;
             });
           });
           openai.monthTokens = tok;
           openai.monthRequests = reqs;
+          openai.models = Object.keys(modelMap)
+            .map((k) => modelMap[k])
+            .sort((a, b) => b.totalTokens - a.totalTokens);
         }
       }
     } catch (err) {

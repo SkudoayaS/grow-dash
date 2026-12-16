@@ -4556,3 +4556,70 @@ a.ai-seed-title:hover {
   color: var(--text-muted);
   padding: 4px 2px;
 }
+
+.ai-usage-countdown.is-expired {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.ai-quota-slider-row {
+  padding: 2px 0;
+}
+
+.ai-quota-slider {
+  width: 100%;
+  accent-color: #a855f7;
+  cursor: pointer;
+}
+
+.ai-quota-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ai-quota-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 0 2px;
+}
+
+.ai-chip-btn.ai-chip-dim {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.ai-chip-btn.is-reset-alert {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.ai-usage-api-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.ai-usage-api-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.ai-usage-api-head strong {
+  color: var(--text-primary);
+}
+
+.ai-usage-api-sub {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}

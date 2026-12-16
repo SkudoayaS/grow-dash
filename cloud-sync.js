@@ -19,10 +19,15 @@ const CloudSync = (() => {
     "growdash_ai_readcoach_v1",
     "growdash_ai_gacha_v1",
     "growdash_ai_thinking_v1",
-    "growdash_ai_usage_v1",
   ];
 
+  const AUTO_PULL_INTERVAL_MS = 2 * 60 * 1000;
+  const AUTO_PULL_COOLDOWN_MS = 15 * 1000;
+
   let pushTimer = null;
+  let autoPullTimer = null;
+  let lastPullCheckAt = 0;
+  let syncErrorMsg = "";
   let isApplyingRemote = false;
   let isSyncing = false;
   let blockAutoPush = false;
@@ -56,6 +61,13 @@ const CloudSync = (() => {
       el.classList.remove("is-live");
       return;
     }
+    if (syncErrorMsg) {
+      el.textContent = "同期エラー";
+      el.title = syncErrorMsg;
+      el.classList.remove("is-live");
+      return;
+    }
+    el.title = "";
     const meta = getMeta();
     if (meta.updatedAt) {
       const d = new Date(meta.updatedAt);
@@ -227,9 +239,13 @@ const CloudSync = (() => {
         throw new Error("GASが旧バージョンです。Code.gsを更新して「新バージョン」で再デプロイしてください");
       }
       if (json.updatedAt) setMeta(json.updatedAt);
+      syncErrorMsg = "";
+      renderSyncStatus();
       if (!silent) notify("クラウドへ全データを保存しました");
       return true;
     } catch (err) {
+      syncErrorMsg = err && err.message ? err.message : "クラウド保存に失敗しました";
+      renderSyncStatus();
       if (!silent) notify(err.message || "クラウド保存に失敗しました（GASを新バージョンに再デプロイしてください）");
       return false;
     } finally {
@@ -251,6 +267,7 @@ const CloudSync = (() => {
       return false;
     }
     isSyncing = true;
+    lastPullCheckAt = Date.now();
     const pullBtn = document.getElementById("cloudPullBtn");
     if (!silent && pullBtn) {
       pullBtn.disabled = true;
@@ -274,8 +291,13 @@ const CloudSync = (() => {
         return false;
       }
 
+      syncErrorMsg = "";
       const localUpdated = getMeta().updatedAt || "";
       if (!force && localUpdated && json.updatedAt && json.updatedAt <= localUpdated) {
+        renderSyncStatus();
+        return false;
+      }
+      if (!force && silent && isUserInteracting()) {
         renderSyncStatus();
         return false;
       }
@@ -286,6 +308,8 @@ const CloudSync = (() => {
       setTimeout(() => window.location.reload(), silent ? 150 : 600);
       return true;
     } catch (err) {
+      syncErrorMsg = err && err.message ? err.message : "クラウド読込に失敗しました";
+      renderSyncStatus();
       if (!silent) notify(err.message || "クラウド読込に失敗しました");
       return false;
     } finally {
@@ -313,11 +337,38 @@ const CloudSync = (() => {
     return true;
   }
 
+  function isUserInteracting() {
+    const active = document.activeElement;
+    if (active) {
+      const tag = active.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable) {
+        return true;
+      }
+    }
+    return Boolean(document.querySelector(".modal-backdrop:not([hidden])"));
+  }
+
+  function flushPendingPush() {
+    if (!pushTimer || isApplyingRemote || blockAutoPush) return;
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    pushToCloud(true);
+  }
+
+  function maybeAutoPull() {
+    if (document.hidden || isSyncing || blockAutoPush || pushTimer) return;
+    if (typeof GscApi === "undefined" || !GscApi.isConfigured()) return;
+    if (Date.now() - lastPullCheckAt < AUTO_PULL_COOLDOWN_MS) return;
+    if (isUserInteracting()) return;
+    pullFromCloud(false, true);
+  }
+
   function scheduleAutoPush() {
     if (isApplyingRemote || blockAutoPush) return;
     if (typeof GscApi === "undefined" || !GscApi.isConfigured()) return;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
+      pushTimer = null;
       pushToCloud(true);
     }, 1500);
   }
@@ -385,6 +436,25 @@ const CloudSync = (() => {
     } else {
       blockAutoPush = false;
     }
+
+    // スマホの画面復帰・オンライン復帰・表示中定期チェックで自動同期
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        flushPendingPush();
+      } else {
+        maybeAutoPull();
+      }
+    });
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) maybeAutoPull();
+    });
+    window.addEventListener("online", () => {
+      if (pushTimer) flushPendingPush();
+      else maybeAutoPull();
+    });
+    window.addEventListener("pagehide", () => flushPendingPush());
+    clearInterval(autoPullTimer);
+    autoPullTimer = setInterval(() => maybeAutoPull(), AUTO_PULL_INTERVAL_MS);
   }
 
   return { init, pushToCloud, pullFromCloud };

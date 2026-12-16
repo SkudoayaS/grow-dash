@@ -1871,8 +1871,12 @@ const AiWidgets = (() => {
       },
       fetchedAt: "",
     };
+    const AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+    const AUTO_REFRESH_COOLDOWN_MS = 30 * 1000;
     let busy = false;
     let countdownTimer = null;
+    let autoRefreshTimer = null;
+    let lastRefreshAt = 0;
 
     function normQuota(item) {
       return {
@@ -1991,6 +1995,7 @@ const AiWidgets = (() => {
     async function refreshUsage(silent = false) {
       if (busy) return;
       busy = true;
+      lastRefreshAt = Date.now();
       showBanner("aiUsageErrorBanner", "");
       const btn = document.getElementById("aiUsageRefreshBtn");
       if (btn) {
@@ -2024,6 +2029,13 @@ const AiWidgets = (() => {
       }
     }
 
+    function maybeAutoRefresh() {
+      if (document.hidden || busy) return;
+      if (typeof GscApi === "undefined" || !GscApi.isConfigured()) return;
+      if (Date.now() - lastRefreshAt < AUTO_REFRESH_COOLDOWN_MS) return;
+      refreshUsage(true);
+    }
+
     function init() {
       load();
       render();
@@ -2034,6 +2046,16 @@ const AiWidgets = (() => {
       countdownTimer = setInterval(() => {
         if (state.quota.neon.resetAt || state.quota.astra.resetAt) render();
       }, 60000);
+
+      clearInterval(autoRefreshTimer);
+      autoRefreshTimer = setInterval(() => maybeAutoRefresh(), AUTO_REFRESH_INTERVAL_MS);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) maybeAutoRefresh();
+      });
+      window.addEventListener("pageshow", (e) => {
+        if (e.persisted) maybeAutoRefresh();
+      });
+      window.addEventListener("online", () => maybeAutoRefresh());
 
       if (typeof GscApi !== "undefined" && GscApi.isConfigured()) {
         refreshUsage(true);

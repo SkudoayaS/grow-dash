@@ -4623,3 +4623,49 @@ a.ai-seed-title:hover {
   font-size: 0.7rem;
   color: var(--text-muted);
 }
+
+.ai-usage-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-usage-block-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+}
+
+.ai-usage-block-week {
+  padding-top: 10px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.ai-usage-week-pct {
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.ai-usage-week-pct small {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ai-usage-week-pct.is-warn {
+  color: #fde68a;
+}
+
+.ai-usage-week-pct.is-danger {
+  color: #fda4af;
+}
+
+.ai-usage-week-sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}

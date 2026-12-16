@@ -1850,47 +1850,53 @@ const AiWidgets = (() => {
   })();
 
   // ============================================================
-  // AI 使用量モニター（Gemini 4 Neon / GPT 6.3 Astra クォータ％ ＋ API自動取得）
+  // AI 使用量モニター（Gemini 4 Neon / GPT 6.3 Astra：5時間枠・週間枠 自動集計）
   // ============================================================
   const UsageMonitor = (() => {
+    const emptyItem = () => ({
+      pct: 0,
+      resetAt: 0,
+      meta: "",
+      weekPct: 0,
+      weekResetAt: 0,
+      weekMeta: "",
+      updatedAt: "",
+      source: "",
+    });
+
     let state = {
-      jpyPerUsd: 155,
-      geminiBudgetJpy: 1000,
-      geminiDailyLimit: 1000,
-      chatgptBudgetJpy: 3000,
       quota: {
-        neon: { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" },
-        astra: { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" },
+        neon: emptyItem(),
+        astra: emptyItem(),
       },
-      remote: null,
       fetchedAt: "",
     };
     let busy = false;
     let countdownTimer = null;
-    let quotaPushTimers = {};
+
+    function normQuota(item) {
+      return {
+        pct: Math.min(100, Math.max(0, Math.round(Number(item && item.pct) || 0))),
+        resetAt: Number(item && item.resetAt) || 0,
+        meta: String((item && item.meta) || ""),
+        weekPct: Math.min(100, Math.max(0, Math.round(Number(item && item.weekPct) || 0))),
+        weekResetAt: Number(item && item.weekResetAt) || 0,
+        weekMeta: String((item && item.weekMeta) || ""),
+        updatedAt: String((item && item.updatedAt) || ""),
+        source: String((item && item.source) || ""),
+      };
+    }
 
     function load() {
       try {
         const raw = JSON.parse(localStorage.getItem(USAGE_STORAGE_KEY));
         if (raw && typeof raw === "object") {
           const q = raw.quota && typeof raw.quota === "object" ? raw.quota : {};
-          const normQ = (item) => ({
-            pct: Math.min(100, Math.max(0, Math.round(Number(item && item.pct) || 0))),
-            resetAt: Number(item && item.resetAt) || 0,
-            updatedAt: String((item && item.updatedAt) || ""),
-            meta: String((item && item.meta) || ""),
-            source: String((item && item.source) || ""),
-          });
           state = {
-            jpyPerUsd: Math.max(50, Math.min(500, Number(raw.jpyPerUsd) || 155)),
-            geminiBudgetJpy: Math.max(0, Number(raw.geminiBudgetJpy) || 1000),
-            geminiDailyLimit: Math.max(1, Number(raw.geminiDailyLimit) || 1000),
-            chatgptBudgetJpy: Math.max(0, Number(raw.chatgptBudgetJpy) || 3000),
             quota: {
-              neon: normQ(q.neon),
-              astra: normQ(q.astra),
+              neon: normQuota(q.neon),
+              astra: normQuota(q.astra),
             },
-            remote: raw.remote || null,
             fetchedAt: String(raw.fetchedAt || ""),
           };
         }
@@ -1903,37 +1909,8 @@ const AiWidgets = (() => {
       try {
         localStorage.setItem(USAGE_STORAGE_KEY, JSON.stringify(state));
       } catch {
-        notify("AI使用量設定の保存に失敗しました");
+        notify("AI使用量キャッシュの保存に失敗しました");
       }
-    }
-
-    function fmtNum(n) {
-      return Number(n || 0).toLocaleString("ja-JP");
-    }
-
-    function fmtTokens(n) {
-      const num = Number(n || 0);
-      if (num >= 1000000) return `${(num / 1000000).toFixed(2)}M`;
-      if (num >= 1000) return `${(num / 1000).toFixed(1)}k`;
-      return String(num);
-    }
-
-    function fmtJpy(usd) {
-      const jpy = Number(usd || 0) * state.jpyPerUsd;
-      if (jpy < 1 && jpy > 0) return `¥${jpy.toFixed(2)}`;
-      return `¥${Math.round(jpy).toLocaleString("ja-JP")}`;
-    }
-
-    function calcPct(used, limit) {
-      if (!limit || limit <= 0) return 0;
-      return Math.min(100, Math.max(0, (Number(used || 0) / Number(limit)) * 100));
-    }
-
-    function fmtPct(pct) {
-      if (pct === 0) return "0%";
-      if (pct < 0.1) return "<0.1%";
-      if (pct < 10) return `${pct.toFixed(1)}%`;
-      return `${Math.round(pct)}%`;
     }
 
     function pctLevel(pct) {
@@ -1942,85 +1919,56 @@ const AiWidgets = (() => {
       return "";
     }
 
-    function formatResetCountdown(resetAt) {
-      if (!resetAt) return "リセット時刻未設定";
+    function formatCountdown(resetAt, isWeekly = false) {
+      if (!resetAt) return isWeekly ? "週間枠：計測待機中" : "5時間枠：未使用";
       const diff = resetAt - Date.now();
-      if (diff <= 0) return "リセット時刻を過ぎました（0%に戻せます）";
+      if (diff <= 0) return "枠回復済み（次回同期で更新）";
       const mins = Math.ceil(diff / 60000);
-      const h = Math.floor(mins / 60);
-      const m = mins % 60;
-      return h > 0 ? `リセットまで あと ${h}時間${m}分` : `リセットまで あと ${m}分`;
+      const days = Math.floor(mins / 1440);
+      const hrs = Math.floor((mins % 1440) / 60);
+      const remMins = mins % 60;
+      if (days > 0) return `回復まで あと ${days}日${hrs}時間`;
+      if (hrs > 0) return `回復まで あと ${hrs}時間${remMins}分`;
+      return `回復まで あと ${remMins}分`;
     }
 
-    function renderQuotaBlock(key, modelLabel, dotClass) {
-      const q = state.quota[key] || { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" };
-      const pct = Math.min(100, Math.max(0, Math.round(Number(q.pct) || 0)));
-      const remain = Math.max(0, 100 - pct);
-      const expired = Boolean(q.resetAt && q.resetAt <= Date.now() && pct > 0);
-      const resetText = formatResetCountdown(q.resetAt);
-      const badgeLabel = q.source === "auto" ? "自動集計" : "手動ゲージ";
+    function renderModelCard(key, modelLabel, dotClass) {
+      const q = state.quota[key] || emptyItem();
+      const pct5h = q.pct;
+      const remain5h = Math.max(0, 100 - pct5h);
+      const pctWeek = q.weekPct;
+      const remainWeek = Math.max(0, 100 - pctWeek);
 
       return `
         <div class="ai-usage-card-head">
           <div class="ai-usage-brand"><span class="ai-usage-dot ${dotClass}"></span><strong>${escapeHtml(modelLabel)}</strong></div>
-          <span class="ai-usage-model">${escapeHtml(badgeLabel)}</span>
+          <span class="ai-usage-model">自動取得</span>
         </div>
-        <div class="ai-usage-hero">
-          <div class="ai-usage-hero-pct ${pctLevel(pct)}">${pct}%</div>
-          <div class="ai-usage-hero-sub">
-            <span>上限使用率（残り <strong>${remain}%</strong>）</span>
-            ${q.meta ? `<small class="ai-usage-meta-stat">${escapeHtml(q.meta)}</small>` : ""}
-            <small class="ai-usage-countdown ${expired ? "is-expired" : ""}">${escapeHtml(resetText)}${q.updatedAt ? ` ・ 更新 ${escapeHtml(formatShortTime(q.updatedAt))}` : ""}</small>
+
+        <div class="ai-usage-block">
+          <div class="ai-usage-block-label">5時間制限</div>
+          <div class="ai-usage-hero">
+            <div class="ai-usage-hero-pct ${pctLevel(pct5h)}">${pct5h}%</div>
+            <div class="ai-usage-hero-sub">
+              <span>残り <strong>${remain5h}%</strong></span>
+              ${q.meta ? `<small>${escapeHtml(q.meta)}</small>` : ""}
+              <small>${escapeHtml(formatCountdown(q.resetAt, false))}</small>
+            </div>
           </div>
+          <div class="ai-usage-meter"><div class="ai-usage-meter-fill ${dotClass} ${pctLevel(pct5h)}" style="width:${pct5h}%"></div></div>
         </div>
-        <div class="ai-usage-meter"><div class="ai-usage-meter-fill ${dotClass} ${pctLevel(pct)}" style="width:${pct}%"></div></div>
-        <div class="ai-quota-slider-row">
-          <input type="range" class="ai-quota-slider" min="0" max="100" step="5" value="${pct}" data-quota-slider="${key}" aria-label="${escapeHtml(modelLabel)} 使用率" />
-        </div>
-        <div class="ai-quota-btn-row">
-          <button type="button" class="ai-chip-btn" data-quota-delta="${key}" data-delta="5">＋5%</button>
-          <button type="button" class="ai-chip-btn" data-quota-delta="${key}" data-delta="10">＋10%</button>
-          <button type="button" class="ai-chip-btn" data-quota-delta="${key}" data-delta="-5">−5%</button>
-          <button type="button" class="ai-chip-btn ${expired ? "is-reset-alert" : ""}" data-quota-reset="${key}">0%リセット</button>
-          <span class="ai-quota-sep"></span>
-          <button type="button" class="ai-chip-btn ai-chip-dim" data-quota-timer="${key}" data-hours="3" title="3時間後にリセット予定をセット">⏱3h</button>
-          <button type="button" class="ai-chip-btn ai-chip-dim" data-quota-timer="${key}" data-hours="5" title="5時間後にリセット予定をセット">⏱5h</button>
-          <button type="button" class="ai-chip-btn ai-chip-dim" data-quota-timer="${key}" data-hours="midnight" title="翌0:00にリセット予定をセット">⏱翌0時</button>
+
+        <div class="ai-usage-block ai-usage-block-week">
+          <div class="ai-usage-meter-head">
+            <span>週間制限（直近7日）</span>
+            <strong class="ai-usage-week-pct ${pctLevel(pctWeek)}">${pctWeek}% <small>（残り ${remainWeek}%）</small></strong>
+          </div>
+          <div class="ai-usage-meter"><div class="ai-usage-meter-fill ${dotClass} ${pctLevel(pctWeek)}" style="width:${pctWeek}%"></div></div>
+          <div class="ai-usage-week-sub">
+            <span>${escapeHtml(q.weekMeta || "計測待機中")}</span>
+            <span>${escapeHtml(formatCountdown(q.weekResetAt, true))}</span>
+          </div>
         </div>`;
-    }
-
-    function renderModelChips(models, emptyText) {
-      if (!Array.isArray(models) || !models.length) {
-        return `<div class="ai-usage-models-empty">${escapeHtml(emptyText)}</div>`;
-      }
-      const sumTok = models.reduce((s, m) => s + (Number(m.totalTokens) || 0), 0);
-      return `<div class="ai-usage-models">${models
-        .slice(0, 4)
-        .map((m) => {
-          const share = sumTok > 0 ? Math.round(((Number(m.totalTokens) || 0) / sumTok) * 100) : 0;
-          return `<div class="ai-usage-model-row">
-            <span class="ai-usage-model-name">${escapeHtml(m.model)}</span>
-            <span class="ai-usage-model-stat">${fmtNum(m.requests)}回 / ${escapeHtml(fmtTokens(m.totalTokens))}${sumTok > 0 ? ` (${share}%)` : ""}</span>
-          </div>`;
-        })
-        .join("")}</div>`;
-    }
-
-    function renderMiniBars(items, valueKey, unitLabel) {
-      if (!Array.isArray(items) || !items.length) return "";
-      const maxVal = Math.max(...items.map((x) => Number(x[valueKey]) || 0), 1);
-      return `<div class="ai-usage-bars">${items
-        .map((x) => {
-          const val = Number(x[valueKey]) || 0;
-          const pct = val > 0 ? Math.max(10, Math.round((val / maxVal) * 100)) : 4;
-          const label = String(x.date || "").slice(5).replace("-", "/");
-          return `
-            <div class="ai-usage-bar-col" title="${escapeHtml(x.date)}: ${escapeHtml(String(val))}${escapeHtml(unitLabel)}">
-              <div class="ai-usage-bar-track"><div class="ai-usage-bar-fill ${val > 0 ? "is-has" : ""}" style="height:${pct}%"></div></div>
-              <span class="ai-usage-bar-lbl">${escapeHtml(label)}</span>
-            </div>`;
-        })
-        .join("")}</div>`;
     }
 
     function render() {
@@ -2029,131 +1977,15 @@ const AiWidgets = (() => {
       const gptCard = document.getElementById("aiUsageChatgptCard");
       if (!gemCard || !gptCard) return;
 
-      const todayKey = getDateKey(0);
-      const thisMonth = todayKey.slice(0, 7);
-
       if (metaEl) {
-        metaEl.textContent = state.fetchedAt
-          ? `${thisMonth} ・ API最終取得 ${formatShortTime(state.fetchedAt)}`
-          : "Gemini 4 Neon / GPT 6.3 Astra 上限％ ＋ API自動集計";
+        const latestSync = state.quota.neon.updatedAt || state.quota.astra.updatedAt || state.fetchedAt;
+        metaEl.textContent = latestSync
+          ? `最終同期 ${formatShortTime(latestSync)} ・ 5分おき自動集計`
+          : "「最新を取得」で Neon / 6.3 Astra の使用率を読み込み";
       }
 
-      // --- Gemini 4 Neon ＋ Gemini API カード ---
-      const g = state.remote && state.remote.gemini;
-      let gemApiHtml = "";
-      if (g) {
-        const m = g.month || {};
-        const td = g.today || {};
-        const estJpy = (Number(m.estimatedUsd) || 0) * state.jpyPerUsd;
-        const dayPct = calcPct(td.requests || 0, state.geminiDailyLimit);
-        const budgetPct = calcPct(estJpy, state.geminiBudgetJpy);
-        gemApiHtml = `
-          <div class="ai-usage-api-section">
-            <div class="ai-usage-api-head">
-              <span>API 自動集計（${escapeHtml(g.model || "gemini")}）</span>
-              <strong>今日 ${escapeHtml(fmtPct(dayPct))} / 予算 ${escapeHtml(fmtPct(budgetPct))}</strong>
-            </div>
-            <div class="ai-usage-api-sub">今月 ${fmtNum(m.requests)}回（今日 ${fmtNum(td.requests)}/${fmtNum(state.geminiDailyLimit)}回）・${escapeHtml(fmtTokens(m.totalTokens))} tok・${escapeHtml(fmtJpy(m.estimatedUsd))}</div>
-            ${renderModelChips(g.models || [], "API利用なし")}
-            ${renderMiniBars(g.recent7 || [], "totalTokens", " tokens")}
-          </div>`;
-      } else {
-        gemApiHtml = `<div class="ai-usage-api-section"><div class="ai-usage-models-empty">「最新を取得」で Gemini API の自動集計も表示</div></div>`;
-      }
-
-      gemCard.innerHTML = `
-        ${renderQuotaBlock("neon", "Gemini 4 Neon", "is-gemini")}
-        ${gemApiHtml}
-        <div class="ai-usage-links">
-          <a href="https://aistudio.google.com/app/usage" target="_blank" rel="noopener noreferrer">AI Studio 利用状況 ↗</a>
-          <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer">GCP 請求 ↗</a>
-        </div>`;
-
-      // --- GPT 6.3 Astra ＋ OpenAI API カード ---
-      const o = state.remote && state.remote.openai;
-      let gptApiHtml = "";
-      if (o && o.configured && !o.error) {
-        const monthJpy = (Number(o.monthUsd) || 0) * state.jpyPerUsd;
-        const budgetPct = calcPct(monthJpy, state.chatgptBudgetJpy);
-        gptApiHtml = `
-          <div class="ai-usage-api-section">
-            <div class="ai-usage-api-head">
-              <span>OpenAI API 自動集計</span>
-              <strong>予算 ${escapeHtml(fmtPct(budgetPct))}</strong>
-            </div>
-            <div class="ai-usage-api-sub">${escapeHtml(fmtJpy(o.monthUsd))}（$${Number(o.monthUsd || 0).toFixed(3)} / ¥${fmtNum(state.chatgptBudgetJpy)}）・${fmtNum(o.monthRequests)}回 / ${escapeHtml(fmtTokens(o.monthTokens))} tok</div>
-            ${renderModelChips(o.models || [], "今月の OpenAI API 利用はまだありません")}
-            ${renderMiniBars(o.recent7 || [], "usd", " USD")}
-          </div>`;
-      } else if (o && o.error) {
-        gptApiHtml = `<div class="ai-usage-api-section"><div class="ai-usage-note is-warn">${escapeHtml(o.error)}</div></div>`;
-      } else {
-        gptApiHtml = `<div class="ai-usage-api-section"><div class="ai-usage-models-empty">「最新を取得」で OpenAI API の自動集計も表示</div></div>`;
-      }
-
-      gptCard.innerHTML = `
-        ${renderQuotaBlock("astra", "GPT 6.3 Astra", "is-chatgpt")}
-        ${gptApiHtml}
-        <div class="ai-usage-links">
-          <a href="https://platform.openai.com/usage" target="_blank" rel="noopener noreferrer">OpenAI Usage ↗</a>
-          <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT ↗</a>
-        </div>`;
-    }
-
-    function pushQuotaToGas(key) {
-      if (typeof GscApi === "undefined" || !GscApi.isConfigured()) return;
-      clearTimeout(quotaPushTimers[key]);
-      quotaPushTimers[key] = setTimeout(() => {
-        const q = state.quota[key];
-        if (!q) return;
-        callGasGet("ai_quota_set", { model: key, pct: q.pct, resetAt: q.resetAt }).catch(() => {
-          // 画面操作時のバックグラウンド同期失敗は無視（ローカル保存済み）
-        });
-      }, 300);
-    }
-
-    function updateQuota(key, nextPct) {
-      if (!state.quota[key]) return;
-      state.quota[key].pct = Math.min(100, Math.max(0, Math.round(Number(nextPct) || 0)));
-      state.quota[key].updatedAt = new Date().toISOString();
-      save();
-      render();
-      pushQuotaToGas(key);
-    }
-
-    function setQuotaTimer(key, hoursVal) {
-      if (!state.quota[key]) return;
-      if (hoursVal === "midnight") {
-        const d = new Date();
-        d.setHours(24, 0, 0, 0);
-        state.quota[key].resetAt = d.getTime();
-      } else {
-        const hrs = Math.max(1, Number(hoursVal) || 3);
-        state.quota[key].resetAt = Date.now() + hrs * 3600000;
-      }
-      state.quota[key].updatedAt = new Date().toISOString();
-      save();
-      render();
-      pushQuotaToGas(key);
-      notify("リセット予定時刻をセットしました");
-    }
-
-    function mergeRemoteQuota(remoteQuota) {
-      if (!remoteQuota || typeof remoteQuota !== "object") return;
-      ["neon", "astra"].forEach((key) => {
-        const rq = remoteQuota[key];
-        const lq = state.quota[key];
-        if (!rq || !rq.updatedAt) return;
-        if (!lq || !lq.updatedAt || rq.updatedAt >= lq.updatedAt) {
-          state.quota[key] = {
-            pct: Math.min(100, Math.max(0, Math.round(Number(rq.pct) || 0))),
-            resetAt: Number(rq.resetAt) || 0,
-            updatedAt: String(rq.updatedAt || ""),
-            meta: String(rq.meta || ""),
-            source: String(rq.source || ""),
-          };
-        }
-      });
+      gemCard.innerHTML = renderModelCard("neon", "Gemini 4 Neon", "is-gemini");
+      gptCard.innerHTML = renderModelCard("astra", "GPT 6.3 Astra", "is-chatgpt");
     }
 
     async function refreshUsage(silent = false) {
@@ -2171,14 +2003,18 @@ const AiWidgets = (() => {
         if (json.mode !== "ai_usage") {
           throw new Error("GASが旧バージョンです。Code.gs を再デプロイしてください");
         }
-        state.remote = json;
-        mergeRemoteQuota(json.quota);
+        if (json.quota && typeof json.quota === "object") {
+          state.quota = {
+            neon: normQuota(json.quota.neon),
+            astra: normQuota(json.quota.astra),
+          };
+        }
         state.fetchedAt = json.updatedAt || new Date().toISOString();
         save();
         render();
         if (!silent) notify("AI 使用率を更新しました");
       } catch (err) {
-        if (!silent) showBanner("aiUsageErrorBanner", err.message || "AI使用量の取得に失敗しました");
+        if (!silent) showBanner("aiUsageErrorBanner", err.message || "AI使用率の取得に失敗しました");
       } finally {
         busy = false;
         if (btn) {
@@ -2188,106 +2024,17 @@ const AiWidgets = (() => {
       }
     }
 
-    function bindCardEvents(cardEl) {
-      if (!cardEl) return;
-      cardEl.addEventListener("input", (e) => {
-        const slider = e.target.closest("[data-quota-slider]");
-        if (!slider) return;
-        const pct = Math.min(100, Math.max(0, Math.round(Number(slider.value) || 0)));
-        const pctEl = cardEl.querySelector(".ai-usage-hero-pct");
-        const fillEl = cardEl.querySelector(".ai-usage-meter-fill");
-        const remainStrong = cardEl.querySelector(".ai-usage-hero-sub strong");
-        if (pctEl) {
-          pctEl.textContent = `${pct}%`;
-          pctEl.classList.toggle("is-warn", pct >= 70 && pct < 90);
-          pctEl.classList.toggle("is-danger", pct >= 90);
-        }
-        if (fillEl) {
-          fillEl.style.width = `${pct}%`;
-          fillEl.classList.toggle("is-warn", pct >= 70 && pct < 90);
-          fillEl.classList.toggle("is-danger", pct >= 90);
-        }
-        if (remainStrong) remainStrong.textContent = `${Math.max(0, 100 - pct)}%`;
-      });
-
-      cardEl.addEventListener("change", (e) => {
-        const slider = e.target.closest("[data-quota-slider]");
-        if (!slider) return;
-        updateQuota(slider.dataset.quotaSlider, slider.value);
-      });
-
-      cardEl.addEventListener("click", (e) => {
-        const deltaBtn = e.target.closest("[data-quota-delta]");
-        if (deltaBtn) {
-          const key = deltaBtn.dataset.quotaDelta;
-          const delta = Number(deltaBtn.dataset.delta) || 0;
-          updateQuota(key, (state.quota[key]?.pct || 0) + delta);
-          return;
-        }
-        const resetBtn = e.target.closest("[data-quota-reset]");
-        if (resetBtn) {
-          const key = resetBtn.dataset.quotaReset;
-          state.quota[key].pct = 0;
-          state.quota[key].resetAt = 0;
-          state.quota[key].updatedAt = new Date().toISOString();
-          save();
-          render();
-          pushQuotaToGas(key);
-          notify("使用率を 0% にリセットしました");
-          return;
-        }
-        const timerBtn = e.target.closest("[data-quota-timer]");
-        if (timerBtn) {
-          setQuotaTimer(timerBtn.dataset.quotaTimer, timerBtn.dataset.hours);
-        }
-      });
-    }
-
     function init() {
       load();
-
-      const gemDailyEl = document.getElementById("aiUsageGemDailyInput");
-      const gemBudgetEl = document.getElementById("aiUsageGemBudgetInput");
-      const gptBudgetEl = document.getElementById("aiUsageGptBudgetInput");
-      const rateEl = document.getElementById("aiUsageRateInput");
-      if (gemDailyEl) gemDailyEl.value = String(state.geminiDailyLimit);
-      if (gemBudgetEl) gemBudgetEl.value = String(state.geminiBudgetJpy);
-      if (gptBudgetEl) gptBudgetEl.value = String(state.chatgptBudgetJpy);
-      if (rateEl) rateEl.value = String(state.jpyPerUsd);
-
       render();
-
-      bindCardEvents(document.getElementById("aiUsageGeminiCard"));
-      bindCardEvents(document.getElementById("aiUsageChatgptCard"));
 
       document.getElementById("aiUsageRefreshBtn")?.addEventListener("click", () => refreshUsage(false));
 
-      const toggleCfgBtn = document.getElementById("aiUsageToggleCfgBtn");
-      const cfgForm = document.getElementById("aiUsageCfgForm");
-      toggleCfgBtn?.addEventListener("click", () => {
-        if (!cfgForm) return;
-        cfgForm.hidden = !cfgForm.hidden;
-      });
-
-      cfgForm?.addEventListener("submit", (e) => {
-        e.preventDefault();
-        state.geminiDailyLimit = Math.max(1, Number(gemDailyEl?.value) || 1000);
-        state.geminiBudgetJpy = Math.max(0, Number(gemBudgetEl?.value) || 0);
-        state.chatgptBudgetJpy = Math.max(0, Number(gptBudgetEl?.value) || 0);
-        state.jpyPerUsd = Math.max(50, Math.min(500, Number(rateEl?.value) || 155));
-        save();
-        render();
-        if (cfgForm) cfgForm.hidden = true;
-        notify("上限・為替設定を保存しました");
-      });
-
-      // リセット時刻のカウントダウンを1分ごとに更新
       clearInterval(countdownTimer);
       countdownTimer = setInterval(() => {
         if (state.quota.neon.resetAt || state.quota.astra.resetAt) render();
       }, 60000);
 
-      // GAS設定済みなら起動時に最新使用量をサイレント取得
       if (typeof GscApi !== "undefined" && GscApi.isConfigured()) {
         refreshUsage(true);
       }

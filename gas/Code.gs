@@ -569,190 +569,11 @@ function recordGeminiUsage_(model, promptTokens, outputTokens, totalTokens) {
 }
 
 function getAiUsageSummary_() {
-  const props = PropertiesService.getScriptProperties();
   const today = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy-MM-dd");
-  const thisMonth = today.slice(0, 7); // yyyy-MM
-
-  // 1. Gemini（GROW DASH経由の自動記録）
-  let gemStore = { days: {} };
-  try {
-    const raw = props.getProperty("GROW_AI_USAGE_GEMINI_V1");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.days) gemStore = parsed;
-    }
-  } catch (e) {}
-
-  const gemModel = String(props.getProperty("GEMINI_MODEL") || "gemini-3.5-flash-lite").trim();
-  const gemConfigured = Boolean(String(props.getProperty("GEMINI_API_KEY") || "").trim());
-  const gemToday = gemStore.days[today] || { requests: 0, promptTokens: 0, outputTokens: 0, totalTokens: 0 };
-
-  let monthReqs = 0;
-  let monthPrompt = 0;
-  let monthOutput = 0;
-  let monthTotal = 0;
-  const gemModelMap = {};
-  Object.keys(gemStore.days).forEach((d) => {
-    if (d.indexOf(thisMonth) === 0) {
-      const row = gemStore.days[d] || {};
-      monthReqs += Number(row.requests) || 0;
-      monthPrompt += Number(row.promptTokens) || 0;
-      monthOutput += Number(row.outputTokens) || 0;
-      monthTotal += Number(row.totalTokens) || 0;
-      if (row.models && typeof row.models === "object") {
-        Object.keys(row.models).forEach((mk) => {
-          const mv = row.models[mk] || {};
-          if (!gemModelMap[mk]) gemModelMap[mk] = { model: mk, requests: 0, totalTokens: 0 };
-          gemModelMap[mk].requests += Number(mv.requests) || 0;
-          gemModelMap[mk].totalTokens += Number(mv.totalTokens) || 0;
-        });
-      } else if (row.model && (Number(row.requests) || 0) > 0) {
-        if (!gemModelMap[row.model]) gemModelMap[row.model] = { model: row.model, requests: 0, totalTokens: 0 };
-        gemModelMap[row.model].requests += Number(row.requests) || 0;
-        gemModelMap[row.model].totalTokens += Number(row.totalTokens) || 0;
-      }
-    }
-  });
-  const gemModels = Object.keys(gemModelMap)
-    .map((k) => gemModelMap[k])
-    .sort((a, b) => b.totalTokens - a.totalTokens);
-  if (!gemModels.length && gemConfigured) {
-    gemModels.push({ model: gemModel, requests: 0, totalTokens: 0 });
-  }
-
-  // 直近7日配列
-  const recent7 = [];
-  for (let i = 6; i >= 0; i--) {
-    const dt = new Date();
-    dt.setDate(dt.getDate() - i);
-    const dk = Utilities.formatDate(dt, "Asia/Tokyo", "yyyy-MM-dd");
-    const row = gemStore.days[dk] || {};
-    recent7.push({
-      date: dk,
-      requests: Number(row.requests) || 0,
-      totalTokens: Number(row.totalTokens) || 0,
-    });
-  }
-
-  // 目安単価（USD / 1M tokens: Flash Lite系 $0.10 in / $0.40 out）
-  const estUsd = (monthPrompt / 1000000) * 0.1 + (monthOutput / 1000000) * 0.4;
-
-  const gemini = {
-    configured: gemConfigured,
-    model: gemModel,
-    models: gemModels,
-    today: gemToday,
-    month: {
-      month: thisMonth,
-      requests: monthReqs,
-      promptTokens: monthPrompt,
-      outputTokens: monthOutput,
-      totalTokens: monthTotal,
-      estimatedUsd: Number(estUsd.toFixed(6)),
-    },
-    recent7: recent7,
-  };
-
-  // 2. OpenAI（ChatGPT API: OPENAI_ADMIN_KEY が設定されている場合のみ自動取得）
-  const openaiKey = String(props.getProperty("OPENAI_ADMIN_KEY") || props.getProperty("OPENAI_API_KEY") || "").trim();
-  let openai = {
-    configured: Boolean(openaiKey),
-    monthUsd: 0,
-    todayUsd: 0,
-    monthTokens: 0,
-    monthRequests: 0,
-    models: [],
-    recent7: [],
-    error: "",
-  };
-
-  if (openaiKey) {
-    try {
-      const now = new Date();
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      const startSec = Math.floor(monthStart.getTime() / 1000);
-
-      // Costs API
-      const costUrl = "https://api.openai.com/v1/organization/costs?start_time=" + startSec + "&bucket_width=1d&limit=31";
-      const costResp = UrlFetchApp.fetch(costUrl, {
-        muteHttpExceptions: true,
-        headers: { Authorization: "Bearer " + openaiKey },
-      });
-      const costCode = costResp.getResponseCode();
-      if (costCode >= 200 && costCode < 300) {
-        const costJson = JSON.parse(costResp.getContentText() || "{}");
-        const dayMap = {};
-        let sumUsd = 0;
-        (costJson.data || []).forEach((bucket) => {
-          const dk = Utilities.formatDate(new Date((bucket.start_time || 0) * 1000), "Asia/Tokyo", "yyyy-MM-dd");
-          let dayUsd = 0;
-          (bucket.results || []).forEach((r) => {
-            const val = Number(r && r.amount && r.amount.value) || 0;
-            dayUsd += val;
-          });
-          sumUsd += dayUsd;
-          dayMap[dk] = (dayMap[dk] || 0) + dayUsd;
-        });
-        openai.monthUsd = Number(sumUsd.toFixed(4));
-        openai.todayUsd = Number((dayMap[today] || 0).toFixed(4));
-        for (let i = 6; i >= 0; i--) {
-          const dt = new Date();
-          dt.setDate(dt.getDate() - i);
-          const dk = Utilities.formatDate(dt, "Asia/Tokyo", "yyyy-MM-dd");
-          openai.recent7.push({ date: dk, usd: Number((dayMap[dk] || 0).toFixed(4)) });
-        }
-      } else {
-        openai.error =
-          costCode === 401 || costCode === 403
-            ? "OpenAI Costs API は Admin API Key（sk-admin-...）が必要です（GASプロパティ: OPENAI_ADMIN_KEY）"
-            : "OpenAI API エラー (HTTP " + costCode + ")";
-      }
-
-      // Usage API（モデル別内訳・トークン＆回数も自動取得）
-      if (!openai.error) {
-        const usageUrl =
-          "https://api.openai.com/v1/organization/usage/completions?start_time=" +
-          startSec +
-          "&bucket_width=1d&limit=31&group_by[]=model";
-        const uResp = UrlFetchApp.fetch(usageUrl, {
-          muteHttpExceptions: true,
-          headers: { Authorization: "Bearer " + openaiKey },
-        });
-        if (uResp.getResponseCode() >= 200 && uResp.getResponseCode() < 300) {
-          const uJson = JSON.parse(uResp.getContentText() || "{}");
-          let tok = 0;
-          let reqs = 0;
-          const modelMap = {};
-          (uJson.data || []).forEach((bucket) => {
-            (bucket.results || []).forEach((r) => {
-              const t = (Number(r.input_tokens) || 0) + (Number(r.output_tokens) || 0);
-              const q = Number(r.num_model_requests) || 0;
-              tok += t;
-              reqs += q;
-              const mName = String(r.model || "openai").trim();
-              if (!modelMap[mName]) modelMap[mName] = { model: mName, requests: 0, totalTokens: 0 };
-              modelMap[mName].requests += q;
-              modelMap[mName].totalTokens += t;
-            });
-          });
-          openai.monthTokens = tok;
-          openai.monthRequests = reqs;
-          openai.models = Object.keys(modelMap)
-            .map((k) => modelMap[k])
-            .sort((a, b) => b.totalTokens - a.totalTokens);
-        }
-      }
-    } catch (err) {
-      openai.error = err && err.message ? err.message : String(err);
-    }
-  }
-
   return {
     ok: true,
     mode: "ai_usage",
-    month: thisMonth,
-    gemini: gemini,
-    openai: openai,
+    month: today.slice(0, 7),
     quota: loadAiQuota_(),
     updatedAt: new Date().toISOString(),
   };
@@ -760,10 +581,17 @@ function getAiUsageSummary_() {
 
 function loadAiQuota_() {
   const props = PropertiesService.getScriptProperties();
-  const def = {
-    neon: { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" },
-    astra: { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" },
-  };
+  const emptyItem = () => ({
+    pct: 0,
+    resetAt: 0,
+    meta: "",
+    weekPct: 0,
+    weekResetAt: 0,
+    weekMeta: "",
+    updatedAt: "",
+    source: "",
+  });
+  const def = { neon: emptyItem(), astra: emptyItem() };
   try {
     const raw = props.getProperty("GROW_AI_QUOTA_V1");
     if (!raw) return def;
@@ -771,8 +599,11 @@ function loadAiQuota_() {
     const norm = (x) => ({
       pct: Math.min(100, Math.max(0, Math.round(Number(x && x.pct) || 0))),
       resetAt: Number(x && x.resetAt) || 0,
-      updatedAt: String((x && x.updatedAt) || ""),
       meta: String((x && x.meta) || ""),
+      weekPct: Math.min(100, Math.max(0, Math.round(Number(x && x.weekPct) || 0))),
+      weekResetAt: Number(x && x.weekResetAt) || 0,
+      weekMeta: String((x && x.weekMeta) || ""),
+      updatedAt: String((x && x.updatedAt) || ""),
       source: String((x && x.source) || ""),
     });
     return {
@@ -788,9 +619,9 @@ function setAiQuota_(req) {
   const props = PropertiesService.getScriptProperties();
   const cur = loadAiQuota_();
   const nowIso = new Date().toISOString();
-  const reqSource = String((req && req.source) || "manual").trim();
+  const reqSource = String((req && req.source) || "auto").trim();
 
-  function applyOne_(key, pctVal, resetAtVal, hoursVal, metaVal) {
+  function applyOne_(key, pctVal, resetAtVal, metaVal, weekPctVal, weekResetAtVal, weekMetaVal) {
     const target = cur[key];
     let changed = false;
     if (pctVal !== undefined && pctVal !== null && pctVal !== "") {
@@ -806,25 +637,27 @@ function setAiQuota_(req) {
         target.resetAt = r;
         changed = true;
       }
-    } else if (hoursVal !== undefined && hoursVal !== null && hoursVal !== "") {
-      if (String(hoursVal) === "midnight") {
-        const d = new Date();
-        d.setHours(24, 0, 0, 0);
-        target.resetAt = d.getTime();
-        changed = true;
-      } else if (String(hoursVal) === "0" || String(hoursVal) === "clear") {
-        target.resetAt = 0;
-        changed = true;
-      } else {
-        const h = Number(hoursVal);
-        if (!isNaN(h) && h > 0) {
-          target.resetAt = Date.now() + h * 3600000;
-          changed = true;
-        }
-      }
     }
     if (metaVal !== undefined && metaVal !== null && metaVal !== "") {
       target.meta = String(metaVal).slice(0, 140);
+      changed = true;
+    }
+    if (weekPctVal !== undefined && weekPctVal !== null && weekPctVal !== "") {
+      const wn = Number(weekPctVal);
+      if (!isNaN(wn)) {
+        target.weekPct = Math.min(100, Math.max(0, Math.round(wn)));
+        changed = true;
+      }
+    }
+    if (weekResetAtVal !== undefined && weekResetAtVal !== null && weekResetAtVal !== "") {
+      const wr = Number(weekResetAtVal);
+      if (!isNaN(wr)) {
+        target.weekResetAt = wr;
+        changed = true;
+      }
+    }
+    if (weekMetaVal !== undefined && weekMetaVal !== null && weekMetaVal !== "") {
+      target.weekMeta = String(weekMetaVal).slice(0, 140);
       changed = true;
     }
     if (changed) {
@@ -833,15 +666,24 @@ function setAiQuota_(req) {
     }
   }
 
-  // 単一指定（model=neon|astra, pct=40, hours=3）または同時指定（neonPct, astraPct 等）両対応
-  const m = String((req && req.model) || "").toLowerCase();
-  if (m === "neon" || m === "gemini") {
-    applyOne_("neon", req.pct, req.resetAt, req.hours, req.meta);
-  } else if (m === "astra" || m === "chatgpt" || m === "gpt") {
-    applyOne_("astra", req.pct, req.resetAt, req.hours, req.meta);
-  }
-  applyOne_("neon", req && req.neonPct, req && req.neonResetAt, req && req.neonHours, req && req.neonMeta);
-  applyOne_("astra", req && req.astraPct, req && req.astraResetAt, req && req.astraHours, req && req.astraMeta);
+  applyOne_(
+    "neon",
+    req && req.neonPct,
+    req && req.neonResetAt,
+    req && req.neonMeta,
+    req && req.neonWeekPct,
+    req && req.neonWeekResetAt,
+    req && req.neonWeekMeta
+  );
+  applyOne_(
+    "astra",
+    req && req.astraPct,
+    req && req.astraResetAt,
+    req && req.astraMeta,
+    req && req.astraWeekPct,
+    req && req.astraWeekResetAt,
+    req && req.astraWeekMeta
+  );
 
   props.setProperty("GROW_AI_QUOTA_V1", JSON.stringify(cur));
   return {

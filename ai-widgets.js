@@ -1867,6 +1867,7 @@ const AiWidgets = (() => {
     };
     let busy = false;
     let countdownTimer = null;
+    let quotaPushTimers = {};
 
     function load() {
       try {
@@ -2095,12 +2096,25 @@ const AiWidgets = (() => {
         </div>`;
     }
 
+    function pushQuotaToGas(key) {
+      if (typeof GscApi === "undefined" || !GscApi.isConfigured()) return;
+      clearTimeout(quotaPushTimers[key]);
+      quotaPushTimers[key] = setTimeout(() => {
+        const q = state.quota[key];
+        if (!q) return;
+        callGasGet("ai_quota_set", { model: key, pct: q.pct, resetAt: q.resetAt }).catch(() => {
+          // 画面操作時のバックグラウンド同期失敗は無視（ローカル保存済み）
+        });
+      }, 300);
+    }
+
     function updateQuota(key, nextPct) {
       if (!state.quota[key]) return;
       state.quota[key].pct = Math.min(100, Math.max(0, Math.round(Number(nextPct) || 0)));
       state.quota[key].updatedAt = new Date().toISOString();
       save();
       render();
+      pushQuotaToGas(key);
     }
 
     function setQuotaTimer(key, hoursVal) {
@@ -2113,9 +2127,27 @@ const AiWidgets = (() => {
         const hrs = Math.max(1, Number(hoursVal) || 3);
         state.quota[key].resetAt = Date.now() + hrs * 3600000;
       }
+      state.quota[key].updatedAt = new Date().toISOString();
       save();
       render();
+      pushQuotaToGas(key);
       notify("リセット予定時刻をセットしました");
+    }
+
+    function mergeRemoteQuota(remoteQuota) {
+      if (!remoteQuota || typeof remoteQuota !== "object") return;
+      ["neon", "astra"].forEach((key) => {
+        const rq = remoteQuota[key];
+        const lq = state.quota[key];
+        if (!rq || !rq.updatedAt) return;
+        if (!lq || !lq.updatedAt || rq.updatedAt >= lq.updatedAt) {
+          state.quota[key] = {
+            pct: Math.min(100, Math.max(0, Math.round(Number(rq.pct) || 0))),
+            resetAt: Number(rq.resetAt) || 0,
+            updatedAt: String(rq.updatedAt || ""),
+          };
+        }
+      });
     }
 
     async function refreshUsage(silent = false) {
@@ -2134,6 +2166,7 @@ const AiWidgets = (() => {
           throw new Error("GASが旧バージョンです。Code.gs を再デプロイしてください");
         }
         state.remote = json;
+        mergeRemoteQuota(json.quota);
         state.fetchedAt = json.updatedAt || new Date().toISOString();
         save();
         render();
@@ -2193,6 +2226,7 @@ const AiWidgets = (() => {
           state.quota[key].updatedAt = new Date().toISOString();
           save();
           render();
+          pushQuotaToGas(key);
           notify("使用率を 0% にリセットしました");
           return;
         }

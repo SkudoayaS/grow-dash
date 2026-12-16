@@ -62,6 +62,9 @@ function doGet(e) {
     if (params.action === "ai_usage") {
       return jsonResponse_(getAiUsageSummary_());
     }
+    if (params.action === "ai_quota_set") {
+      return jsonResponse_(setAiQuota_(params));
+    }
 
     const sites = fetchSites_();
     if (!sites.length) {
@@ -261,6 +264,9 @@ function doPost(e) {
     }
     if (body.action === "site_check") {
       return jsonResponse_(checkSites_(body.urls || body.url || ""));
+    }
+    if (body.action === "ai_quota_set") {
+      return jsonResponse_(setAiQuota_(body));
     }
     return jsonResponse_({ error: "不明なアクションです" });
   } catch (err) {
@@ -747,7 +753,92 @@ function getAiUsageSummary_() {
     month: thisMonth,
     gemini: gemini,
     openai: openai,
+    quota: loadAiQuota_(),
     updatedAt: new Date().toISOString(),
+  };
+}
+
+function loadAiQuota_() {
+  const props = PropertiesService.getScriptProperties();
+  const def = {
+    neon: { pct: 0, resetAt: 0, updatedAt: "" },
+    astra: { pct: 0, resetAt: 0, updatedAt: "" },
+  };
+  try {
+    const raw = props.getProperty("GROW_AI_QUOTA_V1");
+    if (!raw) return def;
+    const parsed = JSON.parse(raw);
+    const norm = (x) => ({
+      pct: Math.min(100, Math.max(0, Math.round(Number(x && x.pct) || 0))),
+      resetAt: Number(x && x.resetAt) || 0,
+      updatedAt: String((x && x.updatedAt) || ""),
+    });
+    return {
+      neon: norm(parsed && parsed.neon),
+      astra: norm(parsed && parsed.astra),
+    };
+  } catch (e) {
+    return def;
+  }
+}
+
+function setAiQuota_(req) {
+  const props = PropertiesService.getScriptProperties();
+  const cur = loadAiQuota_();
+  const nowIso = new Date().toISOString();
+
+  function applyOne_(key, pctVal, resetAtVal, hoursVal) {
+    const target = cur[key];
+    let changed = false;
+    if (pctVal !== undefined && pctVal !== null && pctVal !== "") {
+      const n = Number(pctVal);
+      if (!isNaN(n)) {
+        target.pct = Math.min(100, Math.max(0, Math.round(n)));
+        changed = true;
+      }
+    }
+    if (resetAtVal !== undefined && resetAtVal !== null && resetAtVal !== "") {
+      const r = Number(resetAtVal);
+      if (!isNaN(r)) {
+        target.resetAt = r;
+        changed = true;
+      }
+    } else if (hoursVal !== undefined && hoursVal !== null && hoursVal !== "") {
+      if (String(hoursVal) === "midnight") {
+        const d = new Date();
+        d.setHours(24, 0, 0, 0);
+        target.resetAt = d.getTime();
+        changed = true;
+      } else if (String(hoursVal) === "0" || String(hoursVal) === "clear") {
+        target.resetAt = 0;
+        changed = true;
+      } else {
+        const h = Number(hoursVal);
+        if (!isNaN(h) && h > 0) {
+          target.resetAt = Date.now() + h * 3600000;
+          changed = true;
+        }
+      }
+    }
+    if (changed) target.updatedAt = nowIso;
+  }
+
+  // 単一指定（model=neon|astra, pct=40, hours=3）または同時指定（neonPct, astraPct 等）両対応
+  const m = String((req && req.model) || "").toLowerCase();
+  if (m === "neon" || m === "gemini") {
+    applyOne_("neon", req.pct, req.resetAt, req.hours);
+  } else if (m === "astra" || m === "chatgpt" || m === "gpt") {
+    applyOne_("astra", req.pct, req.resetAt, req.hours);
+  }
+  applyOne_("neon", req && req.neonPct, req && req.neonResetAt, req && req.neonHours);
+  applyOne_("astra", req && req.astraPct, req && req.astraResetAt, req && req.astraHours);
+
+  props.setProperty("GROW_AI_QUOTA_V1", JSON.stringify(cur));
+  return {
+    ok: true,
+    mode: "ai_quota",
+    quota: cur,
+    updatedAt: nowIso,
   };
 }
 

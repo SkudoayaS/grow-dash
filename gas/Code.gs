@@ -761,8 +761,8 @@ function getAiUsageSummary_() {
 function loadAiQuota_() {
   const props = PropertiesService.getScriptProperties();
   const def = {
-    neon: { pct: 0, resetAt: 0, updatedAt: "" },
-    astra: { pct: 0, resetAt: 0, updatedAt: "" },
+    neon: { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" },
+    astra: { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" },
   };
   try {
     const raw = props.getProperty("GROW_AI_QUOTA_V1");
@@ -772,6 +772,8 @@ function loadAiQuota_() {
       pct: Math.min(100, Math.max(0, Math.round(Number(x && x.pct) || 0))),
       resetAt: Number(x && x.resetAt) || 0,
       updatedAt: String((x && x.updatedAt) || ""),
+      meta: String((x && x.meta) || ""),
+      source: String((x && x.source) || ""),
     });
     return {
       neon: norm(parsed && parsed.neon),
@@ -786,8 +788,9 @@ function setAiQuota_(req) {
   const props = PropertiesService.getScriptProperties();
   const cur = loadAiQuota_();
   const nowIso = new Date().toISOString();
+  const reqSource = String((req && req.source) || "manual").trim();
 
-  function applyOne_(key, pctVal, resetAtVal, hoursVal) {
+  function applyOne_(key, pctVal, resetAtVal, hoursVal, metaVal) {
     const target = cur[key];
     let changed = false;
     if (pctVal !== undefined && pctVal !== null && pctVal !== "") {
@@ -820,18 +823,25 @@ function setAiQuota_(req) {
         }
       }
     }
-    if (changed) target.updatedAt = nowIso;
+    if (metaVal !== undefined && metaVal !== null && metaVal !== "") {
+      target.meta = String(metaVal).slice(0, 140);
+      changed = true;
+    }
+    if (changed) {
+      target.updatedAt = nowIso;
+      target.source = reqSource;
+    }
   }
 
   // 単一指定（model=neon|astra, pct=40, hours=3）または同時指定（neonPct, astraPct 等）両対応
   const m = String((req && req.model) || "").toLowerCase();
   if (m === "neon" || m === "gemini") {
-    applyOne_("neon", req.pct, req.resetAt, req.hours);
+    applyOne_("neon", req.pct, req.resetAt, req.hours, req.meta);
   } else if (m === "astra" || m === "chatgpt" || m === "gpt") {
-    applyOne_("astra", req.pct, req.resetAt, req.hours);
+    applyOne_("astra", req.pct, req.resetAt, req.hours, req.meta);
   }
-  applyOne_("neon", req && req.neonPct, req && req.neonResetAt, req && req.neonHours);
-  applyOne_("astra", req && req.astraPct, req && req.astraResetAt, req && req.astraHours);
+  applyOne_("neon", req && req.neonPct, req && req.neonResetAt, req && req.neonHours, req && req.neonMeta);
+  applyOne_("astra", req && req.astraPct, req && req.astraResetAt, req && req.astraHours, req && req.astraMeta);
 
   props.setProperty("GROW_AI_QUOTA_V1", JSON.stringify(cur));
   return {

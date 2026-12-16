@@ -1859,8 +1859,8 @@ const AiWidgets = (() => {
       geminiDailyLimit: 1000,
       chatgptBudgetJpy: 3000,
       quota: {
-        neon: { pct: 0, resetAt: 0, updatedAt: "" },
-        astra: { pct: 0, resetAt: 0, updatedAt: "" },
+        neon: { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" },
+        astra: { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" },
       },
       remote: null,
       fetchedAt: "",
@@ -1878,6 +1878,8 @@ const AiWidgets = (() => {
             pct: Math.min(100, Math.max(0, Math.round(Number(item && item.pct) || 0))),
             resetAt: Number(item && item.resetAt) || 0,
             updatedAt: String((item && item.updatedAt) || ""),
+            meta: String((item && item.meta) || ""),
+            source: String((item && item.source) || ""),
           });
           state = {
             jpyPerUsd: Math.max(50, Math.min(500, Number(raw.jpyPerUsd) || 155)),
@@ -1951,21 +1953,23 @@ const AiWidgets = (() => {
     }
 
     function renderQuotaBlock(key, modelLabel, dotClass) {
-      const q = state.quota[key] || { pct: 0, resetAt: 0, updatedAt: "" };
+      const q = state.quota[key] || { pct: 0, resetAt: 0, updatedAt: "", meta: "", source: "" };
       const pct = Math.min(100, Math.max(0, Math.round(Number(q.pct) || 0)));
       const remain = Math.max(0, 100 - pct);
       const expired = Boolean(q.resetAt && q.resetAt <= Date.now() && pct > 0);
       const resetText = formatResetCountdown(q.resetAt);
+      const badgeLabel = q.source === "auto" ? "自動集計" : "手動ゲージ";
 
       return `
         <div class="ai-usage-card-head">
           <div class="ai-usage-brand"><span class="ai-usage-dot ${dotClass}"></span><strong>${escapeHtml(modelLabel)}</strong></div>
-          <span class="ai-usage-model">上限ゲージ</span>
+          <span class="ai-usage-model">${escapeHtml(badgeLabel)}</span>
         </div>
         <div class="ai-usage-hero">
           <div class="ai-usage-hero-pct ${pctLevel(pct)}">${pct}%</div>
           <div class="ai-usage-hero-sub">
             <span>上限使用率（残り <strong>${remain}%</strong>）</span>
+            ${q.meta ? `<small class="ai-usage-meta-stat">${escapeHtml(q.meta)}</small>` : ""}
             <small class="ai-usage-countdown ${expired ? "is-expired" : ""}">${escapeHtml(resetText)}${q.updatedAt ? ` ・ 更新 ${escapeHtml(formatShortTime(q.updatedAt))}` : ""}</small>
           </div>
         </div>
@@ -2145,6 +2149,8 @@ const AiWidgets = (() => {
             pct: Math.min(100, Math.max(0, Math.round(Number(rq.pct) || 0))),
             resetAt: Number(rq.resetAt) || 0,
             updatedAt: String(rq.updatedAt || ""),
+            meta: String(rq.meta || ""),
+            source: String(rq.source || ""),
           };
         }
       });

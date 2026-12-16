@@ -15,6 +15,58 @@ const ASTRA_5H_LIMIT = Number(process.env.ASTRA_5H_LIMIT) || 40;
 const ASTRA_WEEK_LIMIT = Number(process.env.ASTRA_WEEK_LIMIT) || 200;
 
 const BRAIN_DIR = path.join(os.homedir(), ".gemini", "antigravity-cli", "brain");
+const CODEX_SESSIONS_DIR = path.join(os.homedir(), ".codex", "sessions");
+
+function scanCodexRateLimits() {
+  if (!fs.existsSync(CODEX_SESSIONS_DIR)) return null;
+  const files = [];
+  function walk(dir) {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".jsonl")) {
+        try {
+          files.push({ p, mtime: fs.statSync(p).mtimeMs });
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+  walk(CODEX_SESSIONS_DIR);
+  files.sort((a, b) => b.mtime - a.mtime);
+
+  for (const f of files.slice(0, 20)) {
+    let content = "";
+    try {
+      content = fs.readFileSync(f.p, "utf8");
+    } catch {
+      continue;
+    }
+    const lines = content.split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i];
+      if (!line || !line.includes("rate_limits")) continue;
+      let obj;
+      try {
+        obj = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const rl = obj?.payload?.rate_limits || obj?.rate_limits;
+      if (rl && (rl.primary || rl.secondary)) {
+        return rl;
+      }
+    }
+  }
+  return null;
+}
 
 function fmtTokens(n) {
   const num = Number(n) || 0;
@@ -106,17 +158,39 @@ function scanLogs() {
 }
 
 async function main() {
+  const now = Date.now();
   const { neon5h, neonWeek, neonToday, astra5h, astraWeek, astraToday } = scanLogs();
+  const codexRl = scanCodexRateLimits();
 
   const neonPct = Math.min(100, Math.round((neon5h.calls / NEON_5H_LIMIT) * 100));
   const neonWeekPct = Math.min(100, Math.round((neonWeek.calls / NEON_WEEK_LIMIT) * 100));
   const neonResetAt = neon5h.oldest ? neon5h.oldest + 5 * 3600 * 1000 : 0;
   const neonWeekResetAt = neonWeek.oldest ? neonWeek.oldest + 7 * 24 * 3600 * 1000 : 0;
 
-  const astraPct = Math.min(100, Math.round((astra5h.calls / ASTRA_5H_LIMIT) * 100));
-  const astraWeekPct = Math.min(100, Math.round((astraWeek.calls / ASTRA_WEEK_LIMIT) * 100));
-  const astraResetAt = astra5h.oldest ? astra5h.oldest + 5 * 3600 * 1000 : 0;
-  const astraWeekResetAt = astraWeek.oldest ? astraWeek.oldest + 7 * 24 * 3600 * 1000 : 0;
+  let astraPct = Math.min(100, Math.round((astra5h.calls / ASTRA_5H_LIMIT) * 100));
+  let astraWeekPct = Math.min(100, Math.round((astraWeek.calls / ASTRA_WEEK_LIMIT) * 100));
+  let astraResetAt = astra5h.oldest ? astra5h.oldest + 5 * 3600 * 1000 : 0;
+  let astraWeekResetAt = astraWeek.oldest ? astraWeek.oldest + 7 * 24 * 3600 * 1000 : 0;
+  let astraMeta = `${astra5h.calls}/${ASTRA_5H_LIMIT}回 ・ 今日 ${astraToday.calls}回`;
+  let astraWeekMeta = `${astraWeek.calls}/${ASTRA_WEEK_LIMIT}回`;
+
+  if (codexRl) {
+    const plan = codexRl.plan_type ? ` (${codexRl.plan_type})` : "";
+    if (codexRl.primary) {
+      const pReset = (Number(codexRl.primary.resets_at) || 0) * 1000;
+      const pActive = !pReset || pReset > now;
+      astraPct = pActive ? Math.min(100, Math.max(0, Math.round(Number(codexRl.primary.used_percent) || 0))) : 0;
+      astraResetAt = pActive ? pReset : 0;
+      astraMeta = `Codex実測${plan}`;
+    }
+    if (codexRl.secondary) {
+      const sReset = (Number(codexRl.secondary.resets_at) || 0) * 1000;
+      const sActive = !sReset || sReset > now;
+      astraWeekPct = sActive ? Math.min(100, Math.max(0, Math.round(Number(codexRl.secondary.used_percent) || 0))) : 0;
+      astraWeekResetAt = sActive ? sReset : 0;
+      astraWeekMeta = `Codex実測${plan}`;
+    }
+  }
 
   const payload = {
     action: "ai_quota_set",
@@ -129,10 +203,10 @@ async function main() {
     neonWeekMeta: `${neonWeek.calls}/${NEON_WEEK_LIMIT}回 (${fmtTokens(neonWeek.tok)} tok)`,
     astraPct,
     astraResetAt,
-    astraMeta: `${astra5h.calls}/${ASTRA_5H_LIMIT}回 ・ 今日 ${astraToday.calls}回`,
+    astraMeta,
     astraWeekPct,
     astraWeekResetAt,
-    astraWeekMeta: `${astraWeek.calls}/${ASTRA_WEEK_LIMIT}回`,
+    astraWeekMeta,
   };
 
   const resp = await fetch(GAS_URL, {

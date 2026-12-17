@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./styles.css?v=20261216f" />
+  <link rel="stylesheet" href="./styles.css?v=20261218a" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -121,7 +121,21 @@
         </div>
       </header>
 
-      <!-- ウィジェットキャンバス（12カラム可変グリッド） -->
+      <!-- レイアウト編集ツールバー（編集モード時のみ表示） -->
+      <div class="layout-edit-toolbar" id="layoutEditToolbar" hidden>
+        <div class="layout-edit-hint">
+          <span class="layout-edit-badge">2D 自由配置</span>
+          <span>ドラッグで好きな列・行へ配置（空きスペースOK）／ 端・右下ハンドルでサイズ変更</span>
+        </div>
+        <div class="layout-edit-toolbar-actions">
+          <button type="button" class="action-btn-sub layout-tb-btn" id="layoutUndoBtn" title="直前の配置に戻す (Ctrl+Z)" disabled>↩ 元に戻す</button>
+          <button type="button" class="action-btn-sub layout-tb-btn" id="layoutCompactBtn" title="空きスペースを詰めて上から整列">↕ すき間を詰める</button>
+          <button type="button" class="action-btn-sub layout-tb-btn" id="layoutResetBtn" title="初期レイアウトに戻す">↺ 初期配置</button>
+          <button type="button" class="cta-white layout-tb-done-btn" id="layoutDoneBtn">✓ 編集を完了</button>
+        </div>
+      </div>
+
+      <!-- ウィジェットキャンバス（12カラム×2D自由配置グリッド） -->
       <section class="widget-canvas" id="widgetCanvas" aria-label="ダッシュボードウィジェット">
         <!-- KPIカードウィジェット -->
         <div class="widget-item" data-widget-id="gsc-kpis">
@@ -1009,7 +1023,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="./gsc-api.js?v=20261204b"></script>
   <script src="./app.js?v=20261205a"></script>
-  <script src="./widgets.js?v=20261216a"></script>
+  <script src="./widgets.js?v=20261218a"></script>
   <script src="./video-widget.js?v=20261208a"></script>
   <script src="./url-widget.js?v=20261208b"></script>
   <script src="./ga4-realtime-widget.js?v=20261206d"></script>

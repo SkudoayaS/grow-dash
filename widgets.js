@@ -10,24 +10,39 @@ const WidgetManager = (() => {
 
   const MIN_COL_SPAN = 2;
   const MAX_COL_SPAN = 12;
-  const MIN_HEIGHT = 80;
-  const MAX_HEIGHT = 1600;
-  const HEIGHT_STEP = 40;
+  const ROW_UNIT = 40;
+  const GRID_GAP = 18;
+  const ROW_PITCH = ROW_UNIT + GRID_GAP;
+  const MIN_ROW_SPAN = 2;
+  const MAX_ROW_SPAN = 36;
+  const MIN_HEIGHT = ROW_UNIT * MIN_ROW_SPAN + GRID_GAP * (MIN_ROW_SPAN - 1);
+  const MAX_HEIGHT = ROW_UNIT * MAX_ROW_SPAN + GRID_GAP * (MAX_ROW_SPAN - 1);
+  const MAX_UNDO_STACK = 20;
+
+  function heightToRowSpan(px) {
+    if (!px || !Number.isFinite(Number(px))) return null;
+    return clamp(Math.round((Number(px) + GRID_GAP) / ROW_PITCH), MIN_ROW_SPAN, MAX_ROW_SPAN);
+  }
+
+  function rowSpanToHeight(rs) {
+    const span = clamp(Number(rs) || MIN_ROW_SPAN, MIN_ROW_SPAN, MAX_ROW_SPAN);
+    return span * ROW_UNIT + (span - 1) * GRID_GAP;
+  }
 
   const SIZE_PRESETS = [
-    { id: "xs", label: "極小 (2×120)", colSpan: 2, height: 120 },
-    { id: "compact", label: "コンパクト (3×160)", colSpan: 3, height: 160 },
-    { id: "sm", label: "小 (4×240)", colSpan: 4, height: 240 },
-    { id: "md", label: "標準 (6×340)", colSpan: 6, height: 340 },
-    { id: "wide-slim", label: "横長スリム (12×140)", colSpan: 12, height: 140 },
-    { id: "wide-md", label: "横長標準 (12×280)", colSpan: 12, height: 280 },
-    { id: "tall-slim", label: "縦長・細 (3×600)", colSpan: 3, height: 600 },
-    { id: "tall-md", label: "縦長・中 (4×720)", colSpan: 4, height: 720 },
-    { id: "tall-long", label: "縦長・超ロング (6×1000)", colSpan: 6, height: 1000 },
-    { id: "lg", label: "大 (8×520)", colSpan: 8, height: 520 },
-    { id: "xl", label: "特大ワイド (12×680)", colSpan: 12, height: 680 },
-    { id: "xxl", label: "超特大 (12×1000)", colSpan: 12, height: 1000 },
-    { id: "auto", label: "初期サイズ（高さ自動）", colSpan: null, height: null },
+    { id: "xs", label: "極小 (2列×2行)", colSpan: 2, rowSpan: 2 },
+    { id: "compact", label: "コンパクト (3列×3行)", colSpan: 3, rowSpan: 3 },
+    { id: "sm", label: "小 (4列×4行)", colSpan: 4, rowSpan: 4 },
+    { id: "md", label: "標準 (6列×6行)", colSpan: 6, rowSpan: 6 },
+    { id: "wide-slim", label: "横長スリム (12列×3行)", colSpan: 12, rowSpan: 3 },
+    { id: "wide-md", label: "横長標準 (12列×5行)", colSpan: 12, rowSpan: 5 },
+    { id: "tall-slim", label: "縦長・細 (3列×10行)", colSpan: 3, rowSpan: 10 },
+    { id: "tall-md", label: "縦長・中 (4列×12行)", colSpan: 4, rowSpan: 12 },
+    { id: "tall-long", label: "縦長・ロング (6列×16行)", colSpan: 6, rowSpan: 16 },
+    { id: "lg", label: "大 (8列×9行)", colSpan: 8, rowSpan: 9 },
+    { id: "xl", label: "特大ワイド (12列×12行)", colSpan: 12, rowSpan: 12 },
+    { id: "xxl", label: "超特大 (12列×18行)", colSpan: 12, rowSpan: 18 },
+    { id: "auto", label: "初期サイズに戻す", colSpan: null, rowSpan: null },
   ];
 
   const REGISTRY = [
@@ -38,6 +53,7 @@ const WidgetManager = (() => {
       category: "Search Console",
       defaultColSpan: 12,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 3,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -48,6 +64,7 @@ const WidgetManager = (() => {
       category: "Search Console",
       defaultColSpan: 8,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 7,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -58,6 +75,7 @@ const WidgetManager = (() => {
       category: "Search Console",
       defaultColSpan: 4,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 7,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -68,6 +86,7 @@ const WidgetManager = (() => {
       category: "Search Console",
       defaultColSpan: 8,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 3,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -78,6 +97,7 @@ const WidgetManager = (() => {
       category: "Search Console",
       defaultColSpan: 4,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 6,
       defaultHeight: null,
       defaultVisible: true,
     },
@@ -88,6 +108,7 @@ const WidgetManager = (() => {
       category: "ツール",
       defaultColSpan: 6,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 5,
       defaultHeight: 240,
       defaultVisible: false,
     },
@@ -98,6 +119,7 @@ const WidgetManager = (() => {
       category: "ツール",
       defaultColSpan: 6,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 5,
       defaultHeight: 240,
       defaultVisible: false,
     },
@@ -108,6 +130,7 @@ const WidgetManager = (() => {
       category: "動画管理",
       defaultColSpan: 12,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 12,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -118,6 +141,7 @@ const WidgetManager = (() => {
       category: "ツール",
       defaultColSpan: 12,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 12,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -128,6 +152,7 @@ const WidgetManager = (() => {
       category: "Google Analytics",
       defaultColSpan: 6,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 7,
       defaultHeight: 400,
       defaultVisible: false,
     },
@@ -138,6 +163,7 @@ const WidgetManager = (() => {
       category: "AI",
       defaultColSpan: 6,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 8,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -148,6 +174,7 @@ const WidgetManager = (() => {
       category: "AI",
       defaultColSpan: 6,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 7,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -158,6 +185,7 @@ const WidgetManager = (() => {
       category: "AI",
       defaultColSpan: 6,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 8,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -168,6 +196,7 @@ const WidgetManager = (() => {
       category: "AI",
       defaultColSpan: 6,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 7,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -178,6 +207,7 @@ const WidgetManager = (() => {
       category: "AI",
       defaultColSpan: 6,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 7,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -188,6 +218,7 @@ const WidgetManager = (() => {
       category: "AI",
       defaultColSpan: 6,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 9,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -198,6 +229,7 @@ const WidgetManager = (() => {
       category: "AI",
       defaultColSpan: 12,
       minColSpan: MIN_COL_SPAN,
+      defaultRowSpan: 7,
       defaultHeight: null,
       defaultVisible: false,
     },
@@ -210,12 +242,13 @@ const WidgetManager = (() => {
 
   let store = { activeId: "", dashboards: [], folders: [] };
   let layout = [];
+  let undoStack = [];
   let isEditMode = false;
-  let draggingId = null;
   let draggingDashId = null;
   let draggingDashFolderId = null;
   let dashModalMode = { type: "create", targetId: null };
   let pinRelockTimer = null;
+  let activeGridInteraction = null;
 
   function getSavedPinHash() {
     try {
@@ -305,14 +338,19 @@ const WidgetManager = (() => {
   }
 
   function createDefaultLayout(allHidden = false) {
-    return REGISTRY.map((r) => ({
+    const items = REGISTRY.map((r) => ({
       id: r.id,
       visible: allHidden ? false : r.defaultVisible,
       colSpan: r.defaultColSpan,
+      rowSpan: r.defaultRowSpan || heightToRowSpan(r.defaultHeight) || 5,
+      col: null,
+      row: null,
       height: r.defaultHeight,
       customTitle: "",
       hideTitle: false,
     }));
+    ensureGridPositions(items);
+    return items;
   }
 
   function normalizeLayout(rawLayout) {
@@ -323,10 +361,22 @@ const WidgetManager = (() => {
       const def = getDef(item.id);
       if (!def || seen.has(item.id)) return;
       seen.add(item.id);
+      const colSpan = clamp(Number(item.colSpan) || def.defaultColSpan, def.minColSpan, MAX_COL_SPAN);
+      const rawRowSpan = Number(item.rowSpan);
+      const rowSpan =
+        Number.isFinite(rawRowSpan) && rawRowSpan >= MIN_ROW_SPAN
+          ? clamp(Math.round(rawRowSpan), MIN_ROW_SPAN, MAX_ROW_SPAN)
+          : heightToRowSpan(item.height) || def.defaultRowSpan || 5;
+      const rawCol = Number(item.col);
+      const rawRow = Number(item.row);
+      const hasCoords = Number.isFinite(rawCol) && rawCol >= 1 && Number.isFinite(rawRow) && rawRow >= 1;
       merged.push({
         id: item.id,
         visible: Boolean(item.visible),
-        colSpan: clamp(Number(item.colSpan) || def.defaultColSpan, def.minColSpan, MAX_COL_SPAN),
+        colSpan,
+        rowSpan,
+        col: hasCoords ? clamp(Math.round(rawCol), 1, MAX_COL_SPAN - colSpan + 1) : null,
+        row: hasCoords ? Math.max(1, Math.round(rawRow)) : null,
         height: item.height ? clamp(Number(item.height), MIN_HEIGHT, MAX_HEIGHT) : null,
         customTitle: typeof item.customTitle === "string" ? item.customTitle : "",
         hideTitle: Boolean(item.hideTitle),
@@ -338,13 +388,217 @@ const WidgetManager = (() => {
           id: def.id,
           visible: def.defaultVisible,
           colSpan: def.defaultColSpan,
+          rowSpan: def.defaultRowSpan || heightToRowSpan(def.defaultHeight) || 5,
+          col: null,
+          row: null,
           height: def.defaultHeight,
           customTitle: "",
           hideTitle: false,
         });
       }
     });
+    ensureGridPositions(merged);
     return merged;
+  }
+
+  // --- 2D グリッド配置エンジン ---
+  function isDesktopGrid() {
+    return window.innerWidth > 960;
+  }
+
+  function rectsOverlap(a, b) {
+    return (
+      a.col < b.col + b.colSpan &&
+      a.col + a.colSpan > b.col &&
+      a.row < b.row + b.rowSpan &&
+      a.row + a.rowSpan > b.row
+    );
+  }
+
+  function findFirstFreeSpot(colSpan, rowSpan, placed, preferredCol = 1, startRow = 1) {
+    const maxCol = MAX_COL_SPAN - colSpan + 1;
+    const prefCol = clamp(preferredCol || 1, 1, maxCol);
+    for (let r = Math.max(1, startRow); r < 400; r++) {
+      // まず優先列をチェック、次に1列目から走査
+      if (preferredCol) {
+        const cand = { col: prefCol, row: r, colSpan, rowSpan };
+        if (!placed.some((p) => rectsOverlap(cand, p))) return { col: prefCol, row: r };
+      }
+      for (let c = 1; c <= maxCol; c++) {
+        const cand = { col: c, row: r, colSpan, rowSpan };
+        if (!placed.some((p) => rectsOverlap(cand, p))) return { col: c, row: r };
+      }
+    }
+    return { col: 1, row: 1 };
+  }
+
+  function ensureGridPositions(list) {
+    const placed = [];
+    // すでに座標が確定している可視アイテムを先に配置
+    list.forEach((item) => {
+      const def = getDef(item.id);
+      if (!item.rowSpan || item.rowSpan < MIN_ROW_SPAN) {
+        item.rowSpan = heightToRowSpan(item.height) || def?.defaultRowSpan || 5;
+      }
+      if (!item.visible) return;
+      if (item.col && item.row) {
+        item.col = clamp(item.col, 1, MAX_COL_SPAN - item.colSpan + 1);
+        item.row = Math.max(1, item.row);
+        if (!placed.some((p) => rectsOverlap(item, p))) {
+          placed.push(item);
+        } else {
+          // 既存データに重複があれば下へずらして解消
+          const spot = findFirstFreeSpot(item.colSpan, item.rowSpan, placed, item.col, item.row);
+          item.col = spot.col;
+          item.row = spot.row;
+          placed.push(item);
+        }
+      }
+    });
+    // 未配置の可視アイテムを順番に空き位置へパッキング
+    list.forEach((item) => {
+      if (!item.visible) return;
+      if (item.col && item.row) return;
+      const spot = findFirstFreeSpot(item.colSpan, item.rowSpan, placed, 0, 1);
+      item.col = spot.col;
+      item.row = spot.row;
+      placed.push(item);
+    });
+  }
+
+  function resolveCollisions(anchorId, list = layout) {
+    const visible = list.filter((w) => w.visible && w.col && w.row);
+    const anchor = visible.find((w) => w.id === anchorId);
+    if (!anchor) return;
+    const queue = [anchor];
+    let guard = 0;
+    while (queue.length && guard < 400) {
+      guard++;
+      const cur = queue.shift();
+      for (const other of visible) {
+        if (other.id === cur.id) continue;
+        if (rectsOverlap(cur, other)) {
+          other.row = cur.row + cur.rowSpan;
+          queue.push(other);
+        }
+      }
+    }
+  }
+
+  function sortLayoutByGrid(list = layout) {
+    const visible = list
+      .filter((w) => w.visible)
+      .sort((a, b) => (a.row || 999) - (b.row || 999) || (a.col || 999) - (b.col || 999));
+    const hidden = list.filter((w) => !w.visible);
+    list.length = 0;
+    visible.forEach((w) => list.push(w));
+    hidden.forEach((w) => list.push(w));
+  }
+
+  function pushUndoSnapshot() {
+    undoStack.push(layout.map((item) => ({ ...item })));
+    if (undoStack.length > MAX_UNDO_STACK) undoStack.shift();
+    updateUndoButton();
+  }
+
+  function updateUndoButton() {
+    const btn = document.getElementById("layoutUndoBtn");
+    if (btn) btn.disabled = undoStack.length === 0;
+  }
+
+  function undoLayout() {
+    if (!undoStack.length) {
+      notify("これ以上戻せる履歴がありません");
+      return;
+    }
+    layout = undoStack.pop();
+    updateUndoButton();
+    saveLayout();
+    applyLayout();
+    notify("直前のレイアウトに戻しました");
+  }
+
+  function compactLayout() {
+    const visible = layout.filter((w) => w.visible);
+    if (!visible.length) return;
+    pushUndoSnapshot();
+    ensureGridPositions(layout);
+    const ordered = [...visible].sort((a, b) => a.row - b.row || a.col - b.col);
+    const placed = [];
+    ordered.forEach((item) => {
+      let bestRow = 1;
+      while (bestRow < item.row) {
+        const cand = { col: item.col, row: bestRow, colSpan: item.colSpan, rowSpan: item.rowSpan };
+        if (!placed.some((p) => rectsOverlap(cand, p))) break;
+        bestRow++;
+      }
+      item.row = bestRow;
+      placed.push(item);
+    });
+    sortLayoutByGrid();
+    saveLayout();
+    applyLayout();
+    notify("空きスペースを詰めて整列しました");
+  }
+
+  function getCanvasGridMetrics(canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const colWidth = (rect.width - GRID_GAP * (MAX_COL_SPAN - 1)) / MAX_COL_SPAN;
+    return {
+      rect,
+      colWidth,
+      colPitch: colWidth + GRID_GAP,
+      rowPitch: ROW_PITCH,
+    };
+  }
+
+  function ensureGridGuideOverlay(canvas) {
+    let overlay = canvas.querySelector(":scope > .grid-guide-overlay");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.className = "grid-guide-overlay";
+      overlay.setAttribute("aria-hidden", "true");
+      overlay.innerHTML = Array.from({ length: MAX_COL_SPAN }, () => `<span class="grid-guide-col"></span>`).join("");
+      canvas.prepend(overlay);
+    }
+    return overlay;
+  }
+
+  function updateCanvasGridRows(canvas, extraMinRows = 0) {
+    if (!canvas) return;
+    const maxEndRow = layout.reduce((acc, w) => {
+      if (!w.visible || !w.row) return acc;
+      return Math.max(acc, w.row + (w.rowSpan || 5) - 1);
+    }, 0);
+    const minRows = isEditMode
+      ? Math.max(12, maxEndRow + 4, extraMinRows)
+      : Math.max(1, maxEndRow);
+    if (isEditMode && isDesktopGrid()) {
+      canvas.style.minHeight = `${rowSpanToHeight(minRows)}px`;
+    } else {
+      canvas.style.minHeight = "";
+    }
+  }
+
+  function showGridGhost(canvas, col, row, colSpan, rowSpan) {
+    let ghost = canvas.querySelector(":scope > .grid-drop-ghost");
+    if (!ghost) {
+      ghost = document.createElement("div");
+      ghost.className = "grid-drop-ghost";
+      ghost.innerHTML = `<span class="grid-drop-ghost-label"></span>`;
+      canvas.appendChild(ghost);
+    }
+    ghost.style.gridColumn = `${col} / span ${colSpan}`;
+    ghost.style.gridRow = `${row} / span ${rowSpan}`;
+    const label = ghost.querySelector(".grid-drop-ghost-label");
+    if (label) {
+      label.textContent = `列 ${col}〜${col + colSpan - 1}（${colSpan}列） · 行 ${row}〜${row + rowSpan - 1}（${rowSpan}行）`;
+    }
+    return ghost;
+  }
+
+  function removeGridGhost(canvas) {
+    canvas?.querySelector(":scope > .grid-drop-ghost")?.remove();
   }
 
   function loadStore() {
@@ -576,9 +830,13 @@ const WidgetManager = (() => {
     if (!target) return;
     store.activeId = target.id;
     layout = target.layout;
+    undoStack = [];
+    updateUndoButton();
     if (isDashboardLocked(target) && isEditMode) {
       isEditMode = false;
       document.body.classList.remove("is-editing-layout");
+      const toolbar = document.getElementById("layoutEditToolbar");
+      if (toolbar) toolbar.hidden = true;
       const btn = document.getElementById("editLayoutBtn");
       if (btn) {
         btn.classList.remove("is-active");
@@ -737,17 +995,27 @@ const WidgetManager = (() => {
         <button type="button" class="widget-mini-btn" data-action="toggle-title" data-title-toggle title="ウィジェット名の表示/非表示を切替">👁</button>
         <button type="button" class="widget-mini-btn widget-desktop-only" data-action="shrink" title="幅を狭く（最小2/12）">↔−</button>
         <button type="button" class="widget-mini-btn widget-desktop-only" data-action="grow" title="幅を広く（最大12/12）">↔＋</button>
-        <button type="button" class="widget-mini-btn" data-action="shorter" title="高さを低く（最小80px）">↕−</button>
-        <button type="button" class="widget-mini-btn" data-action="taller" title="高さを高く（最大1600px）">↕＋</button>
+        <button type="button" class="widget-mini-btn" data-action="shorter" title="高さを1行分低く">↕−</button>
+        <button type="button" class="widget-mini-btn" data-action="taller" title="高さを1行分高く">↕＋</button>
         <button type="button" class="widget-mini-btn is-danger" data-action="remove" title="非表示にする（後で復元可能）">✕</button>
       </div>
     `;
     el.prepend(bar);
 
-    const handle = document.createElement("div");
-    handle.className = "widget-resize-handle";
-    handle.title = "ドラッグでサイズ変更（幅2〜12 / 高さ80〜1600px・ダブルクリックで高さ自動）";
-    el.appendChild(handle);
+    const handleSE = document.createElement("div");
+    handleSE.className = "widget-resize-handle widget-resize-handle-se";
+    handleSE.title = "ドラッグで幅・高さを自由変更（ダブルクリックで初期高さに戻す）";
+    el.appendChild(handleSE);
+
+    const handleE = document.createElement("div");
+    handleE.className = "widget-resize-handle-edge widget-resize-handle-e";
+    handleE.title = "ドラッグで幅を変更";
+    el.appendChild(handleE);
+
+    const handleS = document.createElement("div");
+    handleS.className = "widget-resize-handle-edge widget-resize-handle-s";
+    handleS.title = "ドラッグで高さを変更（ダブルクリックで初期高さに戻す）";
+    el.appendChild(handleS);
 
     bar.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
@@ -756,8 +1024,8 @@ const WidgetManager = (() => {
       if (action === "remove") hideWidget(def.id);
       if (action === "shrink") stepColSpan(def.id, -1);
       if (action === "grow") stepColSpan(def.id, 1);
-      if (action === "shorter") stepHeight(def.id, -HEIGHT_STEP, el);
-      if (action === "taller") stepHeight(def.id, HEIGHT_STEP, el);
+      if (action === "shorter") stepRowSpan(def.id, -1);
+      if (action === "taller") stepRowSpan(def.id, 1);
       if (action === "move-up") moveWidgetByOffset(def.id, -1);
       if (action === "move-down") moveWidgetByOffset(def.id, 1);
       if (action === "rename") renameWidget(def.id);
@@ -771,31 +1039,41 @@ const WidgetManager = (() => {
       applySizePreset(def.id, presetId);
     });
 
-    setupResizeHandle(el, handle, def);
-    setupDragAndDrop(el, def.id);
+    setupResizeHandle(el, handleSE, def, "se");
+    setupResizeHandle(el, handleE, def, "e");
+    setupResizeHandle(el, handleS, def, "s");
+    setupDragAndDrop(el, bar, def.id);
   }
 
   function stepColSpan(id, delta) {
     const item = layout.find((w) => w.id === id);
     const def = getDef(id);
     if (!item || !def) return;
-    item.colSpan = clamp(item.colSpan + delta, def.minColSpan, MAX_COL_SPAN);
+    const nextCols = clamp(item.colSpan + delta, def.minColSpan, MAX_COL_SPAN);
+    if (nextCols === item.colSpan) return;
+    pushUndoSnapshot();
+    item.colSpan = nextCols;
+    if (item.col && item.col + item.colSpan - 1 > MAX_COL_SPAN) {
+      item.col = MAX_COL_SPAN - item.colSpan + 1;
+    }
+    resolveCollisions(item.id);
+    sortLayoutByGrid();
     saveLayout();
     applyLayout();
   }
 
-  function getWidgetBodyHeight(el) {
-    const body = el?.querySelector(":scope > .glass-card, :scope > .insight-banner, :scope > .kpi-grid");
-    const rect = (body || el)?.getBoundingClientRect();
-    return rect ? Math.round(rect.height) : 240;
-  }
-
-  function stepHeight(id, delta, el) {
+  function stepRowSpan(id, delta) {
     const item = layout.find((w) => w.id === id);
     const def = getDef(id);
     if (!item || !def) return;
-    const base = item.height ? Number(item.height) : Math.round(getWidgetBodyHeight(el) / 20) * 20;
-    item.height = clamp(base + delta, MIN_HEIGHT, MAX_HEIGHT);
+    const currentRows = item.rowSpan || def.defaultRowSpan || 5;
+    const nextRows = clamp(currentRows + delta, MIN_ROW_SPAN, MAX_ROW_SPAN);
+    if (nextRows === currentRows) return;
+    pushUndoSnapshot();
+    item.rowSpan = nextRows;
+    item.height = rowSpanToHeight(nextRows);
+    resolveCollisions(item.id);
+    sortLayoutByGrid();
     saveLayout();
     applyLayout();
   }
@@ -805,31 +1083,45 @@ const WidgetManager = (() => {
     const def = getDef(id);
     const preset = SIZE_PRESETS.find((p) => p.id === presetId);
     if (!item || !def || !preset) return;
+    pushUndoSnapshot();
     if (preset.id === "auto") {
       item.colSpan = def.defaultColSpan;
-      item.height = def.defaultHeight;
+      item.rowSpan = def.defaultRowSpan || heightToRowSpan(def.defaultHeight) || 5;
+      item.height = rowSpanToHeight(item.rowSpan);
     } else {
       item.colSpan = clamp(preset.colSpan, def.minColSpan, MAX_COL_SPAN);
-      item.height = clamp(preset.height, MIN_HEIGHT, MAX_HEIGHT);
+      item.rowSpan = clamp(preset.rowSpan, MIN_ROW_SPAN, MAX_ROW_SPAN);
+      item.height = rowSpanToHeight(item.rowSpan);
     }
+    if (item.col && item.col + item.colSpan - 1 > MAX_COL_SPAN) {
+      item.col = MAX_COL_SPAN - item.colSpan + 1;
+    }
+    resolveCollisions(item.id);
+    sortLayoutByGrid();
     saveLayout();
     applyLayout();
     notify(`「${item.customTitle || def.title}」を ${preset.label} に変更しました`);
   }
 
-  function setupResizeHandle(el, handle, def) {
-    handle.addEventListener("dblclick", (e) => {
-      e.stopPropagation();
-      const item = layout.find((w) => w.id === def.id);
-      if (!item) return;
-      item.height = null;
-      saveLayout();
-      applyLayout();
-      notify(`「${def.title}」の高さを自動にリセットしました`);
-    });
+  function setupResizeHandle(el, handle, def, axis = "se") {
+    if (axis === "se" || axis === "s") {
+      handle.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+        const item = layout.find((w) => w.id === def.id);
+        if (!item) return;
+        pushUndoSnapshot();
+        item.rowSpan = def.defaultRowSpan || heightToRowSpan(def.defaultHeight) || 5;
+        item.height = rowSpanToHeight(item.rowSpan);
+        resolveCollisions(item.id);
+        sortLayoutByGrid();
+        saveLayout();
+        applyLayout();
+        notify(`「${item.customTitle || def.title}」の高さを初期サイズに戻しました`);
+      });
+    }
 
     handle.addEventListener("pointerdown", (e) => {
-      if (!isEditMode) return;
+      if (!isEditMode || !isDesktopGrid() || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
 
@@ -837,74 +1129,165 @@ const WidgetManager = (() => {
       const item = layout.find((w) => w.id === def.id);
       if (!canvas || !item) return;
 
+      ensureGridPositions(layout);
       const startX = e.clientX;
       const startY = e.clientY;
-      const startRect = el.getBoundingClientRect();
-      const startBodyHeight = item.height ? Number(item.height) : getWidgetBodyHeight(el);
-      const colWidth = canvas.getBoundingClientRect().width / MAX_COL_SPAN;
+      const startColSpan = item.colSpan;
+      const startRowSpan = item.rowSpan || def.defaultRowSpan || 5;
+      const startCol = item.col || 1;
+      const startRow = item.row || 1;
+      const maxAllowedCols = MAX_COL_SPAN - startCol + 1;
+      const metrics = getCanvasGridMetrics(canvas);
+
+      let targetCols = startColSpan;
+      let targetRows = startRowSpan;
+      let cancelled = false;
 
       el.classList.add("is-resizing");
+      canvas.classList.add("is-dragging-grid");
       handle.setPointerCapture(e.pointerId);
+      showGridGhost(canvas, startCol, startRow, targetCols, targetRows);
+
+      const finish = (commit) => {
+        activeGridInteraction = null;
+        el.classList.remove("is-resizing");
+        canvas.classList.remove("is-dragging-grid");
+        removeGridGhost(canvas);
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onCancel);
+
+        if (commit && !cancelled && (targetCols !== startColSpan || targetRows !== startRowSpan)) {
+          pushUndoSnapshot();
+          item.colSpan = targetCols;
+          item.rowSpan = targetRows;
+          item.height = rowSpanToHeight(targetRows);
+          resolveCollisions(item.id);
+          sortLayoutByGrid();
+          saveLayout();
+          applyLayout();
+          window.dispatchEvent(new Event("resize"));
+        } else {
+          item.colSpan = startColSpan;
+          item.rowSpan = startRowSpan;
+          applyItemStyle(el, item);
+          updateCanvasGridRows(canvas);
+        }
+      };
 
       const onMove = (ev) => {
         const dx = ev.clientX - startX;
         const dy = ev.clientY - startY;
-        const nextCols = clamp(Math.round((startRect.width + dx) / colWidth), def.minColSpan, MAX_COL_SPAN);
-        const nextHeight = clamp(Math.round((startBodyHeight + dy) / 16) * 16, MIN_HEIGHT, MAX_HEIGHT);
-
-        item.colSpan = nextCols;
-        item.height = nextHeight;
+        if (axis === "se" || axis === "e") {
+          const dCols = Math.round(dx / metrics.colPitch);
+          targetCols = clamp(startColSpan + dCols, def.minColSpan, maxAllowedCols);
+        }
+        if (axis === "se" || axis === "s") {
+          const dRows = Math.round(dy / metrics.rowPitch);
+          targetRows = clamp(startRowSpan + dRows, MIN_ROW_SPAN, MAX_ROW_SPAN);
+        }
+        item.colSpan = targetCols;
+        item.rowSpan = targetRows;
         applyItemStyle(el, item);
+        showGridGhost(canvas, startCol, startRow, targetCols, targetRows);
+        updateCanvasGridRows(canvas, startRow + targetRows + 2);
       };
 
-      const onUp = () => {
-        el.classList.remove("is-resizing");
-        handle.removeEventListener("pointermove", onMove);
-        handle.removeEventListener("pointerup", onUp);
-        handle.removeEventListener("pointercancel", onUp);
-        saveLayout();
+      const onUp = () => finish(true);
+      const onCancel = () => {
+        cancelled = true;
+        finish(false);
       };
 
+      activeGridInteraction = { cancel: onCancel };
       handle.addEventListener("pointermove", onMove);
       handle.addEventListener("pointerup", onUp);
-      handle.addEventListener("pointercancel", onUp);
+      handle.addEventListener("pointercancel", onCancel);
     });
   }
 
-  function setupDragAndDrop(el, id) {
-    el.addEventListener("dragstart", (e) => {
-      if (!isEditMode || el.classList.contains("is-resizing") || e.target.closest("select, button, input, textarea")) {
-        e.preventDefault();
-        return;
-      }
-      draggingId = id;
-      el.classList.add("is-dragging");
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", id);
-    });
+  function setupDragAndDrop(el, bar, id) {
+    bar.addEventListener("pointerdown", (e) => {
+      if (!isEditMode || !isDesktopGrid() || e.button !== 0) return;
+      if (el.classList.contains("is-resizing")) return;
+      if (e.target.closest("button, select, option, input, textarea, a")) return;
 
-    el.addEventListener("dragend", () => {
-      draggingId = null;
-      el.classList.remove("is-dragging");
-      document.querySelectorAll(".widget-item.is-drag-over").forEach((n) => n.classList.remove("is-drag-over"));
-    });
+      const canvas = document.getElementById("widgetCanvas");
+      const item = layout.find((w) => w.id === id);
+      if (!canvas || !item) return;
 
-    el.addEventListener("dragover", (e) => {
-      if (!isEditMode || !draggingId || draggingId === id) return;
       e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      el.classList.add("is-drag-over");
-    });
+      ensureGridPositions(layout);
 
-    el.addEventListener("dragleave", () => {
-      el.classList.remove("is-drag-over");
-    });
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startCol = item.col || 1;
+      const startRow = item.row || 1;
+      const colSpan = item.colSpan;
+      const rowSpan = item.rowSpan || 5;
+      const metrics = getCanvasGridMetrics(canvas);
 
-    el.addEventListener("drop", (e) => {
-      if (!isEditMode || !draggingId || draggingId === id) return;
-      e.preventDefault();
-      el.classList.remove("is-drag-over");
-      reorderWidgets(draggingId, id);
+      let dragging = false;
+      let targetCol = startCol;
+      let targetRow = startRow;
+
+      bar.setPointerCapture(e.pointerId);
+
+      const cleanup = () => {
+        activeGridInteraction = null;
+        el.classList.remove("is-dragging");
+        el.style.transform = "";
+        canvas.classList.remove("is-dragging-grid");
+        removeGridGhost(canvas);
+        bar.removeEventListener("pointermove", onMove);
+        bar.removeEventListener("pointerup", onUp);
+        bar.removeEventListener("pointercancel", onCancel);
+        updateCanvasGridRows(canvas);
+      };
+
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!dragging) {
+          if (Math.hypot(dx, dy) < 4) return;
+          dragging = true;
+          el.classList.add("is-dragging");
+          canvas.classList.add("is-dragging-grid");
+        }
+        el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+
+        const dCols = Math.round(dx / metrics.colPitch);
+        const dRows = Math.round(dy / metrics.rowPitch);
+        targetCol = clamp(startCol + dCols, 1, MAX_COL_SPAN - colSpan + 1);
+        targetRow = Math.max(1, startRow + dRows);
+
+        showGridGhost(canvas, targetCol, targetRow, colSpan, rowSpan);
+        updateCanvasGridRows(canvas, targetRow + rowSpan + 2);
+      };
+
+      const onUp = () => {
+        const wasDragging = dragging;
+        cleanup();
+        if (wasDragging && (targetCol !== startCol || targetRow !== startRow)) {
+          pushUndoSnapshot();
+          item.col = targetCol;
+          item.row = targetRow;
+          resolveCollisions(item.id);
+          sortLayoutByGrid();
+          saveLayout();
+          applyLayout();
+          window.dispatchEvent(new Event("resize"));
+        }
+      };
+
+      const onCancel = () => {
+        cleanup();
+      };
+
+      activeGridInteraction = { cancel: onCancel };
+      bar.addEventListener("pointermove", onMove);
+      bar.addEventListener("pointerup", onUp);
+      bar.addEventListener("pointercancel", onCancel);
     });
   }
 
@@ -913,13 +1296,26 @@ const WidgetManager = (() => {
     const curVisIdx = visibleIds.indexOf(id);
     const nextVisIdx = curVisIdx + dir;
     if (curVisIdx < 0 || nextVisIdx < 0 || nextVisIdx >= visibleIds.length) return;
-    reorderWidgets(id, visibleIds[nextVisIdx]);
+    pushUndoSnapshot();
+    const fromItem = layout.find((w) => w.id === id);
+    const toItem = layout.find((w) => w.id === visibleIds[nextVisIdx]);
+    if (fromItem && toItem) {
+      const tmpRow = fromItem.row;
+      const tmpCol = fromItem.col;
+      fromItem.row = toItem.row;
+      fromItem.col = clamp(toItem.col || 1, 1, MAX_COL_SPAN - fromItem.colSpan + 1);
+      toItem.row = tmpRow;
+      toItem.col = clamp(tmpCol || 1, 1, MAX_COL_SPAN - toItem.colSpan + 1);
+      resolveCollisions(fromItem.id);
+    }
+    reorderWidgets(id, visibleIds[nextVisIdx], false);
   }
 
-  function reorderWidgets(fromId, toId) {
+  function reorderWidgets(fromId, toId, recordUndo = true) {
     const fromIdx = layout.findIndex((w) => w.id === fromId);
     const toIdx = layout.findIndex((w) => w.id === toId);
     if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    if (recordUndo) pushUndoSnapshot();
     const [moved] = layout.splice(fromIdx, 1);
     layout.splice(toIdx, 0, moved);
     saveLayout();
@@ -951,16 +1347,18 @@ const WidgetManager = (() => {
 
   function applyItemStyle(el, item) {
     const def = getDef(item.id);
+    const rowSpan = item.rowSpan || def?.defaultRowSpan || 5;
+    const approxHeight = rowSpanToHeight(rowSpan);
+
+    el.style.setProperty("--col-start", String(item.col || 1));
     el.style.setProperty("--col-span", String(item.colSpan));
-    if (item.height) {
-      el.style.setProperty("--widget-height", `${item.height}px`);
-    } else {
-      el.style.removeProperty("--widget-height");
-    }
+    el.style.setProperty("--row-start", String(item.row || 1));
+    el.style.setProperty("--row-span", String(rowSpan));
+    el.style.removeProperty("--widget-height");
     el.style.minHeight = "";
-    el.classList.toggle("has-custom-height", Boolean(item.height));
+    el.classList.add("has-custom-height");
     el.classList.toggle("is-compact-width", item.colSpan <= 3);
-    el.classList.toggle("is-compact-height", Boolean(item.height && item.height <= 180));
+    el.classList.toggle("is-compact-height", approxHeight <= 180);
     el.classList.toggle("is-title-hidden", Boolean(item.hideTitle));
 
     const displayTitle = item.customTitle || (def ? def.title : "");
@@ -981,13 +1379,13 @@ const WidgetManager = (() => {
 
     const badge = el.querySelector("[data-size-badge]");
     if (badge) {
-      badge.textContent = item.height ? `${item.colSpan}/12 · ${item.height}px` : `${item.colSpan}/12`;
+      badge.textContent = `${item.colSpan}列×${rowSpan}行`;
     }
 
     const presetSelect = el.querySelector("[data-size-preset]");
     if (presetSelect) {
       const matched = SIZE_PRESETS.find(
-        (p) => p.id !== "auto" && p.colSpan === item.colSpan && p.height === item.height
+        (p) => p.id !== "auto" && p.colSpan === item.colSpan && p.rowSpan === rowSpan
       );
       presetSelect.value = matched ? matched.id : "";
     }
@@ -1076,6 +1474,9 @@ const WidgetManager = (() => {
     const pool = document.getElementById("widgetPool");
     if (!canvas || !pool) return;
 
+    ensureGridPositions(layout);
+    ensureGridGuideOverlay(canvas);
+
     const allNodes = new Map();
     document.querySelectorAll(".widget-item[data-widget-id]").forEach((el) => {
       allNodes.set(el.dataset.widgetId, el);
@@ -1088,7 +1489,7 @@ const WidgetManager = (() => {
       if (!el || !def) return;
 
       ensureWidgetChrome(el, def);
-      el.draggable = isEditMode;
+      el.draggable = false;
       applyItemStyle(el, item);
 
       if (item.visible) {
@@ -1099,10 +1500,16 @@ const WidgetManager = (() => {
       }
     });
 
+    updateCanvasGridRows(canvas);
+
     const active = getActiveDashboard();
     const locked = isDashboardLocked(active);
     const hasGsc = !locked && layout.some((item) => item.visible && item.id.startsWith("gsc-"));
     document.body.classList.toggle("has-gsc-widgets", hasGsc);
+
+    const toolbar = document.getElementById("layoutEditToolbar");
+    if (toolbar) toolbar.hidden = !isEditMode || locked;
+    updateUndoButton();
 
     const emptyNotice = document.getElementById("emptyCanvasNotice");
     if (emptyNotice) emptyNotice.hidden = locked || visibleCount > 0;
@@ -1117,6 +1524,7 @@ const WidgetManager = (() => {
     const item = layout.find((w) => w.id === id);
     const def = getDef(id);
     if (!item || !def) return;
+    pushUndoSnapshot();
     item.visible = false;
     saveLayout();
     applyLayout();
@@ -1127,13 +1535,29 @@ const WidgetManager = (() => {
     const item = layout.find((w) => w.id === id);
     const def = getDef(id);
     if (!item || !def) return;
+    pushUndoSnapshot();
     item.visible = true;
+    const placed = layout.filter((w) => w.visible && w.id !== id && w.col && w.row);
+    const rowSpan = item.rowSpan || def.defaultRowSpan || 5;
+    item.rowSpan = rowSpan;
+    const canKeepOldSpot =
+      item.col &&
+      item.row &&
+      item.col + item.colSpan - 1 <= MAX_COL_SPAN &&
+      !placed.some((p) => rectsOverlap(item, p));
+    if (!canKeepOldSpot) {
+      const spot = findFirstFreeSpot(item.colSpan, rowSpan, placed, 0, 1);
+      item.col = spot.col;
+      item.row = spot.row;
+    }
+    sortLayoutByGrid();
     saveLayout();
     applyLayout();
     notify(`「${def.title}」をダッシュボードに追加しました`);
   }
 
   function resetLayout() {
+    pushUndoSnapshot();
     layout = createDefaultLayout();
     saveLayout();
     applyLayout();
@@ -1141,6 +1565,7 @@ const WidgetManager = (() => {
   }
 
   function setEditMode(next) {
+    if (activeGridInteraction) activeGridInteraction.cancel();
     isEditMode = Boolean(next);
     document.body.classList.toggle("is-editing-layout", isEditMode);
     const btn = document.getElementById("editLayoutBtn");
@@ -1150,7 +1575,7 @@ const WidgetManager = (() => {
       if (label) label.textContent = isEditMode ? "編集を完了" : "レイアウト編集";
     }
     applyLayout();
-    if (isEditMode) notify("編集モード：ドラッグで移動、右下ハンドルでサイズ変更できます");
+    if (isEditMode) notify("2D自由配置モード：好きな列・行へドラッグ、端や右下でリサイズできます");
   }
 
   function openLibraryModal() {
@@ -1627,10 +2052,36 @@ const WidgetManager = (() => {
     });
 
     document.getElementById("editLayoutBtn")?.addEventListener("click", () => setEditMode(!isEditMode));
+    document.getElementById("layoutDoneBtn")?.addEventListener("click", () => setEditMode(false));
+    document.getElementById("layoutCompactBtn")?.addEventListener("click", compactLayout);
+    document.getElementById("layoutUndoBtn")?.addEventListener("click", undoLayout);
+    document.getElementById("layoutResetBtn")?.addEventListener("click", () => {
+      if (window.confirm("このダッシュボードの配置を初期状態に戻しますか？")) resetLayout();
+    });
     document.getElementById("openWidgetsBtn")?.addEventListener("click", openLibraryModal);
     document.getElementById("emptyOpenWidgetsBtn")?.addEventListener("click", openLibraryModal);
     document.getElementById("closeWidgetModalBtn")?.addEventListener("click", closeLibraryModal);
     document.getElementById("resetLayoutBtn")?.addEventListener("click", resetLayout);
+
+    document.addEventListener("keydown", (e) => {
+      if (!isEditMode) return;
+      if (e.key === "Escape" && activeGridInteraction) {
+        e.preventDefault();
+        activeGridInteraction.cancel();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        const tag = document.activeElement?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable) return;
+        e.preventDefault();
+        undoLayout();
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      const canvas = document.getElementById("widgetCanvas");
+      if (canvas) updateCanvasGridRows(canvas);
+    });
 
     document.getElementById("widgetModal")?.addEventListener("click", (e) => {
       if (e.target.id === "widgetModal") closeLibraryModal();
